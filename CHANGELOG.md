@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Redact credentials in diagnostics, recorded commands and probe output by default. Set `FFMPEG_REDACT_CREDENTIALS=false` to restore the previous behavior.
 - Mark `Error` as `#[non_exhaustive]`. Add a wildcard arm to exhaustive matches on it.
 - Re-export `HeaderMap`, `HeaderName` and `HeaderValue` from the `http` crate instead of `reqwest`. They are the same types.
 - Implement `Debug` for every public type. Fixed encryption keys print as `[redacted]`.

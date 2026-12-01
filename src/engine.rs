@@ -85,7 +85,7 @@ impl Default for Config {
             threads: Some(12),
             verify_version: flag("FFMPEG_VERIFY_VERSION", true),
             restrict_options: true,
-            redact_credentials: flag("FFMPEG_REDACT_CREDENTIALS", false),
+            redact_credentials: flag("FFMPEG_REDACT_CREDENTIALS", true),
             timeout: Some(Duration::from_secs(3600)),
             idle_timeout: None,
             temporary_files_root: std::env::var_os("FFMPEG_TEMPORARY_FILES_ROOT")

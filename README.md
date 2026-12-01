@@ -158,7 +158,7 @@ The `playback` module registers signed GET and HEAD routes. Implement `PlaybackM
 
 ## Runtime and Verification
 
-Set `FFMPEG_BINARIES` and `FFPROBE_BINARIES` to executable paths when your application or worker has a different PATH. `FFMPEG_TEMPORARY_FILES_ROOT` selects an existing writable staging directory. Enable `FFMPEG_REDACT_CREDENTIALS` to remove URL credentials from diagnostics. Run the registered `ffmpeg:doctor` console command or call `Ffmpeg::doctor()` to inspect installed codecs, filters, formats and protocols.
+Set `FFMPEG_BINARIES` and `FFPROBE_BINARIES` to executable paths when your application or worker has a different PATH. `FFMPEG_TEMPORARY_FILES_ROOT` selects an existing writable staging directory. Diagnostics leave out URL credentials and sensitive query values unless you set `FFMPEG_REDACT_CREDENTIALS=false`. Run the registered `ffmpeg:doctor` console command or call `Ffmpeg::doctor()` to inspect installed codecs, filters, formats and protocols.
 
 `Ffmpeg::on_progress` receives the phase and pass number, with a percentage and remaining-time estimate when the output duration is known. `cancel_when` stops a running process and `with_deadline` caps the whole operation, including multiple subprocesses. `Ffmpeg::record` returns the operation's result and subprocess summaries. Per-file publication uses a temporary file on the destination filesystem followed by a rename. A multi-file export can return `Error::Publication` with paths already written.
 

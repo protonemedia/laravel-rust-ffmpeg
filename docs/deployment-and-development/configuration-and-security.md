@@ -37,13 +37,15 @@ For standalone Rust processing, set `Config::restrict_options` on the engine. Bo
 
 ## Credential Redaction {#credential-redaction}
 
-Credential redaction is off by default. To enable it, set the following environment variable for your web application and workers.
+Laravel Rust redacts credentials by default. Laravel PHP leaves redaction off by default, so set the following environment variable for your PHP web application and workers to enable it.
 
 ```dotenv
 FFMPEG_REDACT_CREDENTIALS=true
 ```
 
 Laravel PHP reads this setting through the `redact_credentials` key in `config/laravel-ffmpeg.php`. Laravel Rust reads it into `Config::redact_credentials`. The two packages use different placeholders in their reports.
+To keep credentials in Laravel Rust's reports, such as while debugging a signed URL on your own machine, you may set the variable to `false`. FFmpeg's diagnostics may repeat signed URLs and tokens, so keep redaction on in production.
+
 
 | Output | Laravel PHP | Laravel Rust |
 | --- | --- | --- |
