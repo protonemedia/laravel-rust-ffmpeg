@@ -1,0 +1,67 @@
+name: Bug report
+description: Report a reproducible problem with the crate
+labels: [bug]
+body:
+    - type: textarea
+      id: what-happened
+      attributes:
+          label: What happened?
+          description: Describe what you expected to happen and what happened instead.
+      validations:
+          required: true
+
+    - type: textarea
+      id: reproduction
+      attributes:
+          label: How can we reproduce the bug?
+          description: Include a minimal Rust example, the Cargo features you enabled and, when relevant, a small media file.
+          render: rust
+      validations:
+          required: true
+
+    - type: input
+      id: crate-version
+      attributes:
+          label: Crate version
+          description: The laravel-ffmpeg version or Git revision.
+      validations:
+          required: true
+
+    - type: input
+      id: laravel-rust-version
+      attributes:
+          label: laravel-rust version
+          description: The output of `cargo tree -i laravel-rust --depth 0`. Leave it empty without the `laravel` feature.
+
+    - type: textarea
+      id: rust-version
+      attributes:
+          label: Rust version
+          description: The output of `rustc --version`.
+          render: text
+      validations:
+          required: true
+
+    - type: textarea
+      id: ffmpeg-version
+      attributes:
+          label: FFmpeg version
+          description: The first lines of `ffmpeg -version` and `ffprobe -version`.
+          render: text
+      validations:
+          required: true
+
+    - type: dropdown
+      id: operating-systems
+      attributes:
+          label: Operating systems
+          multiple: true
+          options:
+              - Linux
+              - macOS
+              - Windows
+
+    - type: textarea
+      id: notes
+      attributes:
+          label: Additional context
