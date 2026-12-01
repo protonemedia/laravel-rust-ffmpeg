@@ -243,10 +243,8 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
-
-let font = ffmpeg.open(&DiskPath::new("assets", "Brand.ttf")?).await?;
-let captions = ffmpeg.open(&DiskPath::new("assets", "captions.srt")?).await?;
+let font = ffmpeg.open_disk("assets", "Brand.ttf").await?;
+let captions = ffmpeg.open_disk("assets", "captions.srt").await?;
 
 let media = media.clone();
 laravel::task::spawn_blocking(move || {

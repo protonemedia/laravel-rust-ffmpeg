@@ -33,7 +33,7 @@ return FFMpeg::disk('streams')
 ```
 
 ```rust [Laravel Rust]
-use laravel::http::{IntoResponse, Response};
+use laravel::http::Response;
 use laravel_rust_ffmpeg::{Result, streaming::{HlsPlaylist, ResourceKind}};
 
 fn render_authorized_playlist(

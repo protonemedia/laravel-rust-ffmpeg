@@ -97,7 +97,7 @@ async fn queue_encodes_two_inputs_and_writes_two_independent_disk_destinations()
         assert!(!frozen.contains("recording.mkv"));
         let _: CompositionJob = serde_json::from_str(&frozen)?;
         let service = ::laravel::resolve::<MediaService>().await?;
-        let id = service.queue_composition(p).await?;
+        let id = p.queue().await?;
         let Some(JobResult::Completed { result, .. }) = service.result(id).await? else {
             panic!("missing queue receipt")
         };
@@ -157,8 +157,7 @@ async fn resource_staging_and_partial_disk_publication_report_owned_files() -> R
                 second.clone(),
                 OutputRecipe::new(|o| o.audio("flac"))?,
             ));
-        let service = ::laravel::resolve::<MediaService>().await?;
-        let err = service.compose(&plan).await.unwrap_err();
+        let err = plan.run().await.unwrap_err();
         let err = err
             .downcast_ref::<DiskPublicationError>()
             .expect("disk publication error");

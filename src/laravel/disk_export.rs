@@ -1,13 +1,35 @@
 //! Build a single encode from named storage locations before opening either disk.
 
-use super::{DiskExportResult, DiskPath, ExportJob, ExportPlan, MediaService};
+use super::{DiskExportResult, DiskPath, ExportJob, ExportPlan, JobResult, MediaService};
+use crate::Ffmpeg;
 use crate::export::{Output, OutputRecipe};
-use ::laravel::queue::JobId;
+use ::laravel::queue::{JobId, PendingDispatch};
+
+impl Ffmpeg {
+    /// Begin an export on the current Laravel application's default disk.
+    /// The plan captures the disk name now, including when a worker will run it later.
+    pub fn from_default(path: impl Into<String>) -> crate::Result<DiskSource<'static>> {
+        Ok(DiskSource::new(DiskPath::on_default(path)?, None))
+    }
+
+    /// Build an export from a named Laravel disk without opening the source.
+    pub fn from_disk(
+        disk: impl Into<String>,
+        path: impl Into<String>,
+    ) -> crate::Result<DiskSource<'static>> {
+        Ok(DiskSource::new(DiskPath::new(disk, path)?, None))
+    }
+
+    /// Look up the receipt of a queued export in the application's results disk.
+    pub async fn result(id: JobId) -> ::laravel::Result<Option<JobResult>> {
+        ::laravel::resolve::<MediaService>().await?.result(id).await
+    }
+}
 
 impl MediaService {
     /// Begin an export on the application's current default disk. Workers use this captured name.
     pub fn from_default(&self, path: impl Into<String>) -> crate::Result<DiskSource<'_>> {
-        self.from_disk(::laravel::config().filesystems.default.clone(), path)
+        Ok(DiskSource::new(DiskPath::on_default(path)?, Some(self)))
     }
 
     /// Begin an export from a named disk. The source may be uploaded after building the plan.
@@ -16,10 +38,7 @@ impl MediaService {
         disk: impl Into<String>,
         path: impl Into<String>,
     ) -> crate::Result<DiskSource<'_>> {
-        Ok(Output::with_state(DiskInput {
-            service: self,
-            input: DiskPath::new(disk, path)?,
-        }))
+        Ok(DiskSource::new(DiskPath::new(disk, path)?, Some(self)))
     }
 }
 
@@ -29,11 +48,15 @@ pub type DiskSource<'a> = Output<DiskInput<'a>>;
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct DiskInput<'a> {
-    service: &'a MediaService,
+    service: Option<&'a MediaService>,
     input: DiskPath,
 }
 
 impl<'a> DiskSource<'a> {
+    fn new(input: DiskPath, service: Option<&'a MediaService>) -> Self {
+        Output::with_state(DiskInput { input, service })
+    }
+
     /// Apply a reusable configuration function to this output's current settings.
     pub fn encode(self, configure: impl FnOnce(Output) -> Output) -> DiskEncoding<'a> {
         let (source, output) = self.into_parts();
@@ -92,19 +115,27 @@ impl<'a> DiskEncoding<'a> {
 #[derive(Debug)]
 #[must_use]
 pub struct DiskExport<'a> {
-    service: &'a MediaService,
+    service: Option<&'a MediaService>,
     plan: ExportPlan,
 }
 
 impl DiskExport<'_> {
     /// Stage the source, encode on a blocking worker, and publish to the named destination.
     pub async fn run(&self) -> ::laravel::Result<DiskExportResult> {
-        self.service.export(&self.plan).await
+        match self.service {
+            Some(service) => service.export(&self.plan).await,
+            None => self.plan.run().await,
+        }
     }
 
     /// Dispatch using the application's configured FFmpeg queue settings.
     pub async fn queue(self) -> ::laravel::Result<JobId> {
-        self.service.queue(self.plan).await
+        self.dispatch().await
+    }
+
+    /// Customize the connection, queue, or delay before awaiting dispatch.
+    pub fn dispatch(self) -> PendingDispatch<ExportJob> {
+        self.into_job().dispatch()
     }
 
     /// Return the native Laravel job for custom placement, delays, chains or batches.

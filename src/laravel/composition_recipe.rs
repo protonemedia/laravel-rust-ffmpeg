@@ -5,10 +5,10 @@
 //!
 //! ```no_run
 //! use laravel_rust_ffmpeg::export::Output;
-//! use laravel_rust_ffmpeg::laravel::{DiskPath, MediaService};
+//! use laravel_rust_ffmpeg::{Ffmpeg, laravel::DiskPath};
 //! use laravel_rust_ffmpeg::laravel::composition_recipe::CompositionPlan;
 //!
-//! async fn publish(ffmpeg: &MediaService) -> laravel::Result<()> {
+//! async fn publish() -> laravel::Result<()> {
 //!     let movie = DiskPath::new("uploads", "lesson.mkv")?;
 //!     let narration = DiskPath::new("uploads", "narration.wav")?;
 //!     let rendered = DiskPath::new("video", "lesson.mp4")?;
@@ -17,8 +17,8 @@
 //!         .output(Output::default().video("libx264").audio("aac").to(rendered)?
 //!             .map("0:v:0").map("1:a:0"))
 //!         .output(Output::default().audio("aac").to(podcast)?.map("1:a:0"));
-//!     let id = ffmpeg.queue_composition(plan).await?;
-//!     let _receipt = ffmpeg.result(id).await?;
+//!     let id = plan.queue().await?;
+//!     let _receipt = Ffmpeg::result(id).await?;
 //!     Ok(())
 //! }
 //! ```
@@ -225,6 +225,19 @@ fn id(p: &DiskPath) -> (String, String) {
 }
 
 impl CompositionPlan {
+    /// Render and publish this composition with the current Laravel application's FFmpeg service.
+    pub async fn run(&self) -> Result<DiskExportResult> {
+        ::laravel::resolve::<MediaService>()
+            .await?
+            .compose(self)
+            .await
+    }
+
+    /// Validate the complete composition and dispatch it to the configured queue.
+    pub async fn queue(self) -> Result<JobId> {
+        CompositionJob::new(self)?.dispatch().await
+    }
+
     pub fn new(input: DiskPath) -> Self {
         Self(PlanData {
             inputs: vec![input],
@@ -522,7 +535,7 @@ impl MediaService {
         })
     }
     pub async fn queue_composition(&self, plan: CompositionPlan) -> Result<JobId> {
-        CompositionJob::new(plan)?.dispatch().await
+        plan.queue().await
     }
 }
 

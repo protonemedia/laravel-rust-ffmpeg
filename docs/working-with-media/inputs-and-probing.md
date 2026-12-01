@@ -2,7 +2,7 @@
 
 ## Opening Files
 
-To open a file on the application's default disk, provide its key relative to the disk root. The Rust examples use an injected `MediaService` named `ffmpeg`.
+To open a file on the application's default disk, provide its key relative to the disk root.
 
 ::: code-group
 
@@ -13,7 +13,9 @@ $media = FFMpeg::open('lesson.mp4');
 ```
 
 ```rust [Laravel Rust]
-let media = ffmpeg.open_default("lesson.mp4").await?.media;
+use laravel_rust_ffmpeg::Ffmpeg;
+
+let media = Ffmpeg::open_default("lesson.mp4").await?;
 ```
 
 :::
@@ -31,21 +33,20 @@ $media = FFMpeg::disk(Storage::disk('s3'))
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_rust_ffmpeg::Ffmpeg;
 
-let source = DiskPath::new("s3", "lesson.mp4")?;
-let media = ffmpeg.open(&source).await?.media;
+let media = Ffmpeg::open_disk("s3", "lesson.mp4").await?;
 ```
 
 :::
 
 PHP remembers the selected disk and reads the file at processing time. It reads local files in place and streams remote files into private storage. Scoped and read-only input disks retain their boundaries. PHP checks the nearest existing local destination directory before encoding and reports `permission` if it isn't writable. A remote write to a read-only destination fails during publication.
 
-Rust's `open` and `open_default` stage a standalone disk file as soon as you await the call. The returned `Media` retains that copy. To defer the read for an encode, build a plan with `from_disk` or `from_default`. A destination write may fail after encoding.
+Rust's `Ffmpeg::open_default` and `Ffmpeg::open_disk` stage a standalone disk file as soon as you await the call. You may call media methods such as `probe` on the returned `StagedMedia`, or use `path` to access its temporary file. To defer the read for an encode, build a plan with `from_disk` or `from_default`. A destination write may fail after encoding.
 
 ### Uploads and Local Files
 
-In a request handler, you may open an `UploadedFile` directly. PHP retrieves the file from the current `Request`. In Rust, `upload` is a reference to the uploaded field on a validated form.
+In a request handler, you may open an `UploadedFile` directly. PHP retrieves the file from the current `Request`. The Rust handler receives `ffmpeg: Inject<MediaService>` and borrows `upload` from its validated form.
 
 ::: code-group
 

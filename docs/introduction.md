@@ -20,26 +20,21 @@ $result = FFMpeg::open('lessons/original.mp4')
 ```
 
 ```rust [Laravel Rust]
-use laravel::container::Inject;
-use laravel_rust_ffmpeg::laravel::MediaService;
+use laravel_rust_ffmpeg::Ffmpeg;
 
-async fn encode_lesson(ffmpeg: Inject<MediaService>) -> laravel::Result<()> {
-    ffmpeg.from_default("lessons/original.mp4")?
-        .width(1280)
-        .video("libx264").crf(23.0)
-        .audio("aac").audio_bitrate("128k")
-        .to("lessons/720p.mp4")?
-        .run().await?;
-
-    Ok(())
-}
+let result = Ffmpeg::from_default("lessons/original.mp4")?
+    .width(1280)
+    .video("libx264").crf(23.0)
+    .audio("aac").audio_bitrate("128k")
+    .to("lessons/720p.mp4")?
+    .run().await?;
 ```
 
 :::
 
 A completed export lists the files it published, including any playlists, segments, and keys. See [Queueing Conversions](/running-exports/queue-conversions) to dispatch the same work to a worker.
 
-Choose **Laravel PHP** or **Laravel Rust** above an example. The guide remembers your choice across pages. PHP examples use the `FFMpeg` facade. In Rust, Laravel supplies the `ffmpeg` parameter from its container once you register `FfmpegServiceProvider`. See [Installation](/installation#publishing-the-configuration).
+Choose **Laravel PHP** or **Laravel Rust** above an example. The guide remembers your choice across pages. PHP examples use the `FFMpeg` facade. In Rust, register `FfmpegServiceProvider` to use `Ffmpeg` with Laravel disks and queues. Examples that use an injected service receive it as `ffmpeg: Inject<MediaService>`. See [Installation](/installation#publishing-the-configuration).
 
 In the Rust examples, `media` is an opened `Media`. Use a function that returns `Result` for examples that propagate errors with `?`. See [Laravel PHP and Laravel Rust](/php-and-rust) for storage, queue, and playback conventions.
 

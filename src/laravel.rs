@@ -289,6 +289,10 @@ pub struct DiskPath {
 }
 
 impl DiskPath {
+    pub(crate) fn on_default(path: impl Into<String>) -> crate::Result<Self> {
+        Self::new(::laravel::config().filesystems.default.clone(), path)
+    }
+
     pub fn new(disk: impl Into<String>, path: impl Into<String>) -> crate::Result<Self> {
         let location = Self {
             disk: disk.into(),
@@ -537,6 +541,19 @@ impl ExportOperation {
 pub struct ExportPlan(PlanData);
 
 impl ExportPlan {
+    /// Run this plan with the current Laravel application's FFmpeg service.
+    pub async fn run(&self) -> Result<DiskExportResult> {
+        ::laravel::resolve::<MediaService>()
+            .await?
+            .export(self)
+            .await
+    }
+
+    /// Dispatch this plan using the configured FFmpeg queue settings.
+    pub async fn queue(self) -> Result<JobId> {
+        ExportJob::new(self).dispatch().await
+    }
+
     pub fn new(input: DiskPath, output: DiskPath) -> crate::Result<Self> {
         Self::for_operation(input, output, ExportOperation::Encode)
     }
@@ -713,7 +730,7 @@ impl TryFrom<PlanData> for ExportPlan {
     }
 }
 
-/// Keeps the downloaded input alive while its media is being processed.
+/// Keeps the downloaded input alive and exposes its [`Media`] methods for probing and processing.
 pub struct StagedMedia {
     pub media: Media,
     workspace: Arc<Workspace>,
@@ -723,6 +740,14 @@ pub struct StagedMedia {
 impl StagedMedia {
     pub fn path(&self) -> &Path {
         &self.path
+    }
+}
+
+impl std::ops::Deref for StagedMedia {
+    type Target = Media;
+
+    fn deref(&self) -> &Media {
+        &self.media
     }
 }
 
@@ -891,7 +916,7 @@ impl MediaService {
 
     /// Dispatch to the configured connection and queue. Use the returned ID with [`Self::result`].
     pub async fn queue(&self, plan: ExportPlan) -> Result<JobId> {
-        ExportJob::new(plan).dispatch().await
+        plan.queue().await
     }
 
     pub async fn result(&self, id: JobId) -> Result<Option<JobResult>> {

@@ -39,7 +39,7 @@ $bytes = $media->frame(at: 12.5)
 
 ```rust [Laravel Rust]
 let staged = ffmpeg.open(source).await?;
-let bytes = laravel::task::spawn_blocking(move || staged.media.frame(12.5).get()).await??;
+let bytes = laravel::task::spawn_blocking(move || staged.frame(12.5).get()).await??;
 ```
 
 :::

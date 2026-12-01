@@ -4,5 +4,8 @@
 
 ## Unreleased
 
+- Open media on Laravel disks with `Ffmpeg::open_default` and `open_disk`, or start an export with `Ffmpeg::from_default` and `from_disk`.
+- Run or queue an `ExportPlan` or `CompositionPlan` directly. Use `DiskExport::dispatch` to customize placement and `Ffmpeg::result` to retrieve a job receipt.
+- Configure HLS variant codecs, stream maps, CRF and presets in a chain. Set a DASH representation's `width` or `height` independently.
 - Chain encoding settings directly after `MediaService::from_default` or `from_disk` for immediate and queued exports.
 - Prepare output settings with `Output::default`. Pass them to `with_output` for local exports, call `to_disk` for named-disk compositions, or use `into_recipe` to build a reusable queue recipe.

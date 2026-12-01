@@ -100,6 +100,42 @@ impl HlsVariant {
             audio_filters: Vec::new(),
         }
     }
+    /// Select the video encoder for this variant.
+    pub fn video(mut self, codec: impl Into<String>) -> Self {
+        self.video_codec = Some(codec.into());
+        self
+    }
+
+    /// Select the audio encoder for an in-band audio track.
+    pub fn audio(mut self, codec: impl Into<String>) -> Self {
+        self.audio_codec = Some(codec.into());
+        self
+    }
+
+    /// Select the input video stream or filter graph label.
+    pub fn video_map(mut self, map: impl Into<String>) -> Self {
+        self.video_map = map.into();
+        self
+    }
+
+    /// Select the input audio stream or filter graph label.
+    pub fn audio_map(mut self, map: impl Into<String>) -> Self {
+        self.audio_map = map.into();
+        self
+    }
+
+    /// Set the video encoder's constant rate factor.
+    pub fn crf(mut self, value: f64) -> Self {
+        self.video_settings = self.video_settings.crf(value);
+        self
+    }
+
+    /// Set the video encoder's preset.
+    pub fn preset(mut self, value: impl Into<String>) -> Self {
+        self.video_settings = self.video_settings.preset(value);
+        self
+    }
+
     /// Apply geometry helpers in call order, between export-wide filters and the final watermark.
     pub fn geometry(
         mut self,

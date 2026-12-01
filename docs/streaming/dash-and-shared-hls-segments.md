@@ -39,8 +39,7 @@ $result->representation('low')
 ```rust [Laravel Rust]
 use laravel_rust_ffmpeg::streaming::{DashRepresentation, Presentation};
 
-let mut low = DashRepresentation::video("low", "picture", "0:v:0", 800_000);
-low.width = Some(640);
+let low = DashRepresentation::video("low", "picture", "0:v:0", 800_000).width(640);
 let high = DashRepresentation::video("high", "picture", "0:v:0", 2_500_000);
 let audio = DashRepresentation::audio("audio", "sound", "0:a:0", 128_000);
 

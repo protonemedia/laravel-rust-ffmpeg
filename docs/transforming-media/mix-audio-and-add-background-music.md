@@ -26,15 +26,15 @@ $video->backgroundMusic($music)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{export::Track, laravel::DiskPath};
+use laravel_rust_ffmpeg::export::Track;
 
 let engine = ffmpeg.engine().clone();
 let upload = upload.clone();
-let music = ffmpeg.open(&DiskPath::new("music", "background.mp3")?).await?;
+let music = ffmpeg.open_disk("music", "background.mp3").await?;
 
 laravel::task::spawn_blocking(move || {
     let video = engine.open_upload(&upload)?;
-    video.background_music(&music.media)
+    video.background_music(&music)
         .at(2.5)
         .video_codec("copy")
         .audio_settings(Track::default().codec("aac").bitrate("192k"))
@@ -57,7 +57,7 @@ $video->backgroundMusic($music, volume: 0.2, loop: false)
 ```
 
 ```rust [Laravel Rust]
-video.background_music(&music.media)
+video.background_music(&music)
     .added_volume(0.2).repeat(false)
     .video_codec("copy").audio_codec("aac")
     .save("one-shot.mp4")?;
@@ -83,7 +83,7 @@ $video->mixAudio($music, volume: 0.4, originalVolume: 0.8, normalize: true)
 ```
 
 ```rust [Laravel Rust]
-video.mix_audio(&music.media)
+video.mix_audio(&music)
     .added_volume(0.4).original_volume(0.8).normalize(true)
     .audio_filter("afade=t=in:st=0:d=1")
     .audio_filter("afade=t=out:st=18:d=2")

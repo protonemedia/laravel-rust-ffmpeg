@@ -30,13 +30,14 @@ $pending->save('lessons/encoded.mp4')
 
 ```rust [Laravel Rust]
 use laravel::time::ToSpan;
+use laravel_rust_ffmpeg::Ffmpeg;
 
-let plan = ffmpeg.from_disk("uploads", "lesson.mp4")?
+let plan = Ffmpeg::from_disk("uploads", "lesson.mp4")?
     .video("libx264").preset("fast")
     .audio("aac")
     .to_disk("media", "lessons/encoded.mp4")?;
 
-let id = plan.into_job().dispatch()
+let id = plan.dispatch()
     .on_connection("redis").on_queue("conversions").delay(10.seconds()).await?;
 ```
 
@@ -44,7 +45,7 @@ let id = plan.into_job().dispatch()
 
 PHP's `queued` method prepares the conversion, `configureJob` customizes its job, and `save` returns Laravel's `PendingDispatch`. The export ID is available before dispatch and travels with the completion event.
 
-In Rust, the injected `MediaService` builds a validated plan. Use `plan.queue().await?` for configured placement, or use `into_job` and `dispatch` to select the connection, queue and delay. A dispatch inside a database transaction waits for commit. Keep its job ID to look up the receipt.
+In Rust, `plan.queue().await?` uses the configured queue. Call `plan.dispatch()` to choose a connection, queue, or delay. Use `into_job` when a chain or batch needs the job itself. A dispatch inside a database transaction waits for commit. Keep its job ID to look up the receipt.
 
 Store request uploads on a named disk before dispatch. A worker cannot reopen a request's upload or stream. PHP worker callbacks must be static closures capturing only scalars or arrays. Rust jobs serialize settings created by the builder. Use an application job to run a custom callback on a worker. PHP jobs implement `ShouldBeEncrypted`, and Rust encrypts the serialized plan. Workers need the application's encryption key.
 
@@ -158,10 +159,8 @@ FFMpeg::disk('uploads')
 ```rust [Laravel Rust]
 use laravel_rust_ffmpeg::{laravel::DiskPath, parallel_hls::ParallelHls, streaming::HlsVariant};
 
-let mut small = HlsVariant::new("small", 800_000).width(640);
-small.video_settings = small.video_settings.preset("fast");
-let mut large = HlsVariant::new("large", 2_400_000).width(1280);
-large.video_settings = large.video_settings.preset("fast");
+let small = HlsVariant::new("small", 800_000).width(640).preset("fast");
+let large = HlsVariant::new("large", 2_400_000).width(1280).preset("fast");
 
 let dispatched = ParallelHls::new(
     DiskPath::new("uploads", "lesson.mp4")?,
@@ -242,9 +241,9 @@ Event::listen(QueuedExportCompleted::class, function ($event) {
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::JobResult;
+use laravel_rust_ffmpeg::{Ffmpeg, laravel::JobResult};
 
-if let Some(JobResult::Completed { result, .. }) = ffmpeg.result(id).await? {
+if let Some(JobResult::Completed { result, .. }) = Ffmpeg::result(id).await? {
     let files_json = serde_json::to_string(&result.artifacts)?;
     let playback_json = serde_json::to_string(&result.playback)?;
     // Store both values on the application's conversion record for this job ID.

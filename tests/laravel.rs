@@ -233,7 +233,7 @@ async fn queue_runs_restored_recipes_reports_progress_and_persists_results_acros
                 assert_eq!(pushes[0].queue(), "conversions");
                 assert!(service.result(id).await?.is_none());
             }
-            let id = service.queue(plan).await?;
+            let id = plan.queue().await?;
             let receipt = service.result(id).await?.unwrap();
             let JobResult::Completed { attempt, result } = &receipt else {
                 panic!("expected completion")

@@ -4,7 +4,7 @@ You may render several outputs together and give each its own filters, stream ma
 
 ## Configuring Each Output {#configuring-each-output}
 
-This example applies a LUT before resizing each output, then publishes the two renditions to different disks. Rust's `source` is a reference to the input's `DiskPath` and `ffmpeg` is an injected `MediaService`.
+This example applies a LUT before resizing each output, then publishes the two renditions to different disks. In Rust, `source` is a reference to the input's `DiskPath`.
 
 ::: code-group
 
@@ -49,7 +49,7 @@ for (disk, name, width) in [("videos", "full.mp4", 1920), ("previews", "preview.
         .before_filters(ResourceFilter::Lut3d { name: "look".into() });
     plan = plan.output(output);
 }
-let result = ffmpeg.compose(&plan).await?;
+let result = plan.run().await?;
 ```
 
 :::
@@ -57,6 +57,8 @@ let result = ffmpeg.compose(&plan).await?;
 PHP configures each destination in its `output` closure. Rust's `CompositionOutput::before_filters` places a resource filter before the output recipe. Its `filter` method places one after the recipe. Each group preserves registration order.
 
 For local Rust files, pass a filesystem path and an `Output` to `with_output` for each destination, then call `save_outputs`. You may also configure each local output with the `output` closure.
+
+An application that injects `MediaService` may pass the same disk plan to `compose` or `queue_composition`.
 
 To grade the input once before branching, you may use a named resource and `split` in a local or PHP graph. Rust queue graphs accept self-contained operations. A portable composition attaches its LUT to each output with `ResourceFilter::Lut3d`.
 
@@ -115,11 +117,11 @@ let plan = CompositionPlan::new(source.clone())
         "[small]scale=640:360[preview]",
     ))
     .output(full).output(preview);
-let result = ffmpeg.compose(&plan).await?;
+let result = plan.run().await?;
 ```
 
 :::
 
-Inputs are numbered in insertion order, starting at zero. PHP's `addInput` and the local Rust builder's `add_input` return the new index. In the Rust disk plan, the logo is input `1`. Call `map` on the output returned by `to_disk` to select streams from additional inputs or labels from the graph. You may run the plan with `compose` or defer publication with `queue_composition`.
+Inputs are numbered in insertion order, starting at zero. PHP's `addInput` and the local Rust builder's `add_input` return the new index. In the Rust disk plan, the logo is input `1`. Call `map` on the output returned by `to_disk` to select streams from additional inputs or labels from the graph. You may run the plan with `run` or defer publication with `queue`.
 
 A multi-input graph needs explicit output maps and a metadata and chapter policy for each output. Each output label is consumed once. Use `split` for video branches and `asplit` for audio. Repeated graph calls append chains separated by a semicolon. For a local or PHP graph, declare files with `resource` and use the placeholder as the entire option value, as in `lut3d=file={{look}}`.

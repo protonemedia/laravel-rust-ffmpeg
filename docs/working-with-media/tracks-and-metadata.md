@@ -163,7 +163,7 @@ use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan
 let plan = CompositionPlan::new(DiskPath::new("uploads", "lesson-no-art.mp4")?)
     .cover_art(DiskPath::new("assets", "album.png")?)?
     .output(Output::default().to_disk("videos", "with-cover.mp4")?);
-let result = ffmpeg.compose(&plan).await?;
+let result = plan.run().await?;
 ```
 
 :::

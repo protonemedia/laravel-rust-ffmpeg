@@ -42,6 +42,7 @@ async fn validates_paths_and_recipes_without_resolving_disks_or_opening_the_inpu
     app.scope(async || -> Result<()> {
         let service = laravel::resolve::<MediaService>().await?;
         assert!(service.from_disk("uploads", "../other.mov").is_err());
+        assert!(Ffmpeg::from_disk("uploads", "../other.mov").is_err());
         let source = || service.from_disk("worker-input", "lesson.mov");
         assert!(source()?.to("lesson.mov").is_err());
         assert!(service.from_default("../other.mov").is_err());
@@ -84,15 +85,29 @@ async fn validates_paths_and_recipes_without_resolving_disks_or_opening_the_inpu
                 .is_err()
         );
         let jobs = queue::fake();
-        let job = source()?
+        let pending = source()?
             .encode(|out| out.video("libx264").audio("aac"))
             .to_disk("worker-output", "encoded/lesson.mp4")?
-            .into_job();
-        let id = job.dispatch().on_queue("custom").await?;
+            .dispatch();
+        let id = pending.on_queue("custom").await?;
         let pushed = jobs.pushed::<ExportJob>();
         assert_eq!(pushed.len(), 1);
         assert_eq!(pushed[0].id(), id);
         assert_eq!(pushed[0].queue(), "custom");
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn a_named_disk_plan_resolves_the_registered_service_only_when_run() -> Result<()> {
+    let plan = Ffmpeg::from_disk("uploads", "lesson.mov")?
+        .video("libx264")
+        .to("encoded/lesson.mp4")?;
+    let app = Application::configure().create();
+    app.scope(async || -> Result<()> {
+        let error = plan.run().await.unwrap_err();
+        assert!(error.to_string().contains("MediaService"), "{error}");
         Ok(())
     })
     .await
@@ -122,9 +137,7 @@ async fn the_same_plan_renders_from_storage_immediately_and_on_the_queue() -> Re
     )?;
     let app = application(root.path(), "uploads");
     app.scope(async || -> Result<()> {
-        let service = laravel::resolve::<MediaService>().await?;
-        let plan = service
-            .from_disk("uploads", "source.mkv")?
+        let plan = Ffmpeg::from_disk("uploads", "source.mkv")?
             .video("libx264")
             .crf(23.0)
             .audio("aac")
@@ -133,12 +146,22 @@ async fn the_same_plan_renders_from_storage_immediately_and_on_the_queue() -> Re
         let input = storage::disk("uploads")?;
         assert!(!input.exists("source.mkv").await?);
         input.put("source.mkv", std::fs::read(&fixture)?).await?;
+        let staged = Ffmpeg::open_default("source.mkv").await?;
+        assert!(
+            staged
+                .path()
+                .canonicalize()?
+                .starts_with(root.path().canonicalize()?)
+        );
+        assert!(staged.is_valid());
 
         let destination = DiskPath::new("videos", "lessons/encoded.mp4")?;
         let direct = plan.run().await?;
         assert_eq!(direct.files(), std::slice::from_ref(&destination));
         let check_streams = async || -> Result<()> {
-            let probe = service.open(&destination).await?.media.probe()?;
+            let probe = Ffmpeg::open_disk(&destination.disk, &destination.path)
+                .await?
+                .probe()?;
             let video = probe.video().unwrap();
             assert_eq!(video.width().zip(video.height()), Some((32, 24)));
             assert_eq!(video.codec(), Some("h264"));
@@ -149,7 +172,7 @@ async fn the_same_plan_renders_from_storage_immediately_and_on_the_queue() -> Re
         direct.delete().await?;
 
         let id = plan.queue().await?;
-        let Some(JobResult::Completed { result, .. }) = service.result(id).await? else {
+        let Some(JobResult::Completed { result, .. }) = Ffmpeg::result(id).await? else {
             panic!("expected a completed export receipt");
         };
         assert_eq!(result.files(), direct.files());
@@ -165,9 +188,7 @@ async fn captures_the_default_disk_for_both_keys_before_a_worker_runs() -> Resul
     let app = application(root.path(), "uploads");
     let job = app
         .scope(async || -> Result<ExportJob> {
-            let service = laravel::resolve::<MediaService>().await?;
-            Ok(service
-                .from_default("tone.wav")?
+            Ok(Ffmpeg::from_default("tone.wav")?
                 .audio("flac")
                 .to("encoded/tone.flac")?
                 .into_job())

@@ -235,14 +235,41 @@ fn fragmented_renditions_and_composed_masters() -> Result<()> {
 }
 
 #[test]
+fn variant_builders_preserve_encoder_settings_and_stream_maps() -> Result<()> {
+    let media = Ffmpeg::default().open("lesson.mkv");
+    let variant = HlsVariant::new("720p", 2_500_000)
+        .video("libx265")
+        .crf(28.0)
+        .preset("fast")
+        .audio("aac")
+        .video_map("0:v:1")
+        .audio_map("0:a:2?");
+    let restored: HlsVariant = serde_json::from_value(serde_json::to_value(&variant)?)?;
+    let commands = media.hls(4.0).variant(restored).inspect()?;
+    let command = &commands[0];
+    for pair in [
+        ["-c:v", "libx265"],
+        ["-crf:v", "28"],
+        ["-preset:v", "fast"],
+        ["-c:a", "aac"],
+        ["-map", "0:v:1"],
+        ["-map", "0:a:2?"],
+    ] {
+        assert!(
+            command.windows(2).any(|args| args == pair),
+            "{pair:?} in {command:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn dash_and_hls_share_fragments() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let media = source(dir.path())?;
     let result = media
         .dash(0.5)
-        .representation(DashRepresentation::video(
-            "picture", "pictures", "0:v:0", 170000,
-        ))
+        .representation(DashRepresentation::video("picture", "pictures", "0:v:0", 170000).width(64))
         .representation(DashRepresentation::audio(
             "english", "sound", "0:a:0", 48000,
         ))
@@ -264,6 +291,11 @@ fn dash_and_hls_share_fragments() -> Result<()> {
         }
         drop(output);
         decode(&file);
+        if name == "picture" {
+            let probe = media.engine.open(&file).probe()?;
+            let video = probe.video().unwrap();
+            assert_eq!(video.width().zip(video.height()), Some((64, 36)));
+        }
     }
     let hls = result.hls_playlist.unwrap();
     decode(&hls);

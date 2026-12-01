@@ -123,9 +123,9 @@ $export->variant('720p', fn (HlsVariant $variant) => $variant
 use laravel_rust_ffmpeg::streaming::{HlsVariant, Rendition};
 
 let subtitles = media.engine.open("subtitles/lesson.en.srt");
-let mut video = HlsVariant::new("720p", 2_500_000).subtitle_group("captions");
-video.video_map = "0:v:0".into();
-video.audio_map = "0:a:0".into();
+let video = HlsVariant::new("720p", 2_500_000)
+    .video_map("0:v:0").audio_map("0:a:0")
+    .subtitle_group("captions");
 
 let captions = Rendition::subtitles("captions", "English", "1:s:0")
     .language("en")

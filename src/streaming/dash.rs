@@ -54,10 +54,16 @@ impl DashRepresentation {
             ..Self::video(name, set, map, bitrate)
         }
     }
-    pub fn resize(mut self, width: u32, height: u32) -> Self {
+    pub fn width(mut self, width: u32) -> Self {
         self.width = Some(width);
+        self
+    }
+    pub fn height(mut self, height: u32) -> Self {
         self.height = Some(height);
         self
+    }
+    pub fn resize(self, width: u32, height: u32) -> Self {
+        self.width(width).height(height)
     }
 }
 

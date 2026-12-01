@@ -30,7 +30,7 @@ $first->concatTranscoded($second)
 use laravel_rust_ffmpeg::{laravel::DiskPath, transforms::Fit};
 
 let first = DiskPath::new("clips", "first.mp4")?;
-let second = ffmpeg.open(&DiskPath::new("archive", "second.mp4")?).await?;
+let second = ffmpeg.open_disk("archive", "second.mp4").await?;
 let output = DiskPath::new("videos", "joined.mp4")?;
 ffmpeg.execute(&first, &output, move |clip, target| {
     clip.concat_transcoded(&[second.media])
@@ -66,7 +66,7 @@ $first->concat($second)
 use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let first = DiskPath::new("clips", "first.mp4")?;
-let second = ffmpeg.open(&DiskPath::new("archive", "second.mp4")?).await?;
+let second = ffmpeg.open_disk("archive", "second.mp4").await?;
 let output = DiskPath::new("clips", "joined.mkv")?;
 ffmpeg.execute(&first, &output, move |clip, target| {
     clip.concat(&[second.media])?

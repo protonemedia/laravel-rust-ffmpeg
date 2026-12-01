@@ -84,7 +84,7 @@ Specialized transforms also provide the `inspect` and `inspect_for` methods. The
 | Join compatible clips or normalize and re-encode them | `concat`, `concat_transcoded` |
 | Package streams | `hls`, `dash`, `live_hls`, `streaming::merge_hls` |
 
-For Laravel request uploads, pass the framework's `UploadedFile` to `Ffmpeg::open_upload`. For files on Laravel disks, `MediaService::open_default` selects the app's default disk and `MediaService::open_sequence` stages a specific numbered range from a named disk. Disk staging accepts standalone media. Use `Ffmpeg::open` when a local manifest needs its adjacent files.
+For Laravel request uploads, pass the framework's `UploadedFile` to `Ffmpeg::open_upload`. For files on Laravel disks, `Ffmpeg::open_default` selects the app's default disk and `MediaService::open_sequence` stages a specific numbered range from a named disk. Disk staging accepts standalone media. Use `Ffmpeg::open` when a local manifest needs its adjacent files.
 
 For authenticated HTTP downloads, pass headers to `download_url`. It streams into a private file and disables redirects. Direct HTTP and RTSP sources pass a protocol allowlist to the binary. Choose input URLs and raw FFmpeg expressions in trusted application code.
 
@@ -132,14 +132,13 @@ let app = Application::configure().with_providers(|providers| {
 });
 ```
 
-Inject `MediaService` into a handler or job. Choose the source disk, configure the encoding, and give the output a destination. Call `run().await` to publish immediately or `queue().await` to dispatch the export.
+Start a disk export with `Ffmpeg::from_default` or `Ffmpeg::from_disk` in a Laravel handler, command, or job. Call `run().await` to publish immediately or `queue().await` to dispatch the export.
 
 ```rust,no_run
-use laravel::container::Inject;
-use laravel_rust_ffmpeg::laravel::MediaService;
+use laravel_rust_ffmpeg::Ffmpeg;
 
-async fn queue_lesson(ffmpeg: Inject<MediaService>) -> laravel::Result<laravel::queue::JobId> {
-    ffmpeg.from_disk("uploads", "lessons/original.mp4")?
+async fn queue_lesson() -> laravel::Result<laravel::queue::JobId> {
+    Ffmpeg::from_disk("uploads", "lessons/original.mp4")?
         .video("libx264").width(640).crf(23.0)
         .audio("aac")
         .to_disk("media", "lessons/encoded.mp4")?
@@ -147,9 +146,9 @@ async fn queue_lesson(ffmpeg: Inject<MediaService>) -> laravel::Result<laravel::
 }
 ```
 
-Queued workers need the configured binaries, the same Laravel application encryption key, writable temporary space, and access to the named input, output and results disks. `MediaService::result` reads a job's durable receipt. Set `FFMPEG_QUEUE_TRIES`, `FFMPEG_QUEUE_BACKOFF` and `FFMPEG_QUEUE_TIMEOUT` to override the worker policy. The default worker timeout gives the encoder 30 seconds to clean up after its process deadline.
+Queued workers need the configured binaries, the same Laravel application encryption key, writable temporary space, and access to the named input, output and results disks. `Ffmpeg::result` reads a job's durable receipt. Set `FFMPEG_QUEUE_TRIES`, `FFMPEG_QUEUE_BACKOFF` and `FFMPEG_QUEUE_TIMEOUT` to override the worker policy. The default worker timeout gives the encoder 30 seconds to clean up after its process deadline.
 
-For queued mixes, speed changes, loudness normalization and joins, use `laravel::TransformRecipe`. For multiple inputs, filter graphs and multiple output disks, build a `CompositionPlan` and call `MediaService::queue_composition`. A `DiskPublicationError` carries the files already transferred when a later destination fails.
+For queued mixes, speed changes, loudness normalization and joins, use `laravel::TransformRecipe`. For multiple inputs, filter graphs and multiple output disks, build a `CompositionPlan` and call `plan.run().await` or `plan.queue().await`. A `DiskPublicationError` carries the files already transferred when a later destination fails.
 
 For distributed HLS, `parallel_hls::ParallelHls` groups variants that share renditions, dispatches them through Laravel batching, and finalizes a versioned master. Workers need a shared cache that supports locks as well as a shared batch repository with Laravel's batch migrations. Use a private results disk and set `key_disk` for encryption keys if it should be a different private disk.
 

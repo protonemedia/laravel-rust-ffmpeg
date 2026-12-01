@@ -8,7 +8,7 @@ Laravel FFmpeg uses the same media concepts in both languages. Open an input, co
 | --- | --- | --- |
 | Install | Require `pbmedia/laravel-ffmpeg` with Composer | Add the local `laravel-rust-ffmpeg` package as a Cargo path dependency. Cargo resolves the framework from crates.io. |
 | Configure | Composer discovers the provider and facade. Publish `config/laravel-ffmpeg.php` to change the defaults. | Register `FfmpegServiceProvider` and configure the typed `LaravelConfig` section. |
-| Open a file | Use the `FFMpeg` facade. The `open` method reads from the default disk, and `disk` selects a named disk. | Inject `MediaService`. Start an encode with `from_default` or `from_disk`. Use `Ffmpeg::open` for a local path. |
+| Open a file | Use the `FFMpeg` facade. The `open` method reads from the default disk, and `disk` selects a named disk. | Start an encode with `Ffmpeg::from_default` or `Ffmpeg::from_disk`. Use `Ffmpeg::open` for a local path. |
 | Publish | The `save` method writes to the input disk or the application default. The `toDisk` method selects another disk. | The `to` method keeps an encode on its input disk. Choose another disk with `to_disk`, then call `run` or `queue`. The local `Media` API writes with `save`. |
 
 See [Installation](/installation) for the toolchain requirements and [Opening and Probing Media](/working-with-media/inputs-and-probing) for supported inputs.
@@ -28,4 +28,4 @@ See [Installation](/installation) for the toolchain requirements and [Opening an
 
 Both packages let you wait for an export or dispatch it to a worker. Laravel PHP returns the generated files from a direct export and dispatches a completion event for queued work. In Laravel Rust, the synchronous `Ffmpeg` and `Media` APIs wait for their subprocesses. For named disks, awaiting `run` stages the input, renders on the blocking pool, and publishes the files.
 
-Keep the Rust job ID returned by `queue` to read its durable receipt with `MediaService::result`. A distributed HLS export returns a ticket with its own `result` method. See [Queueing Conversions](/running-exports/queue-conversions) for the completion and failure paths in both languages.
+Keep the Rust job ID returned by `queue` to read its durable receipt with `Ffmpeg::result`. An injected service provides the same lookup through `MediaService::result`. A distributed HLS export returns a ticket with its own `result` method. See [Queueing Conversions](/running-exports/queue-conversions) for the completion and failure paths in both languages.

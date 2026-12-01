@@ -104,9 +104,9 @@ $result = $media->hls()
 ```rust [Laravel Rust]
 use laravel_rust_ffmpeg::streaming::HlsVariant;
 
-let mut high = HlsVariant::new("720p", 2_500_000).height(720);
-high.video_codec = Some("libx265".into());
-high.video_settings = high.video_settings.crf(28.0).preset("fast");
+let high = HlsVariant::new("720p", 2_500_000)
+    .height(720)
+    .video("libx265").crf(28.0).preset("fast");
 
 let result = media.hls(6.0)
     .variant(high)
