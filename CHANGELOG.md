@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.1.0-beta.1
+
 - Rename the Cargo package to `laravel-ffmpeg` and update Rust imports to `laravel_ffmpeg`.
 - Open media on Laravel disks with `Ffmpeg::open_default` and `open_disk`, or start an export with `Ffmpeg::from_default` and `from_disk`.
 - Run or queue an `ExportPlan` or `CompositionPlan` directly. Use `DiskExport::dispatch` to customize placement and `Ffmpeg::result` to retrieve a job receipt.

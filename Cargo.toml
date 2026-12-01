@@ -1,11 +1,14 @@
 [package]
 name = "laravel-ffmpeg"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
 description = "FFmpeg for Laravel Rust with FFprobe support"
-publish = false
+documentation = "https://protone.media/open-source-docs/laravel-ffmpeg"
+repository = "https://github.com/protonemedia/laravel-rust-ffmpeg"
+publish = ["crates-io"]
+include = ["/src/**", "/tests/**", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE.md", "/CHANGELOG.md"]
 
 [features]
 default = ["laravel"]

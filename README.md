@@ -6,7 +6,7 @@
 Encode video, process audio, and publish adaptive streams in a Laravel Rust application. You may export between Laravel disks, dispatch a conversion to a worker, or process local files with the synchronous media API.
 
 - [Read the documentation](https://protone.media/open-source-docs/laravel-ffmpeg)
-- [Install Locally](#install-locally)
+- [Installation](#installation)
 - [Probe and Encode](#probe-and-encode)
 - [Adaptive Streaming](#adaptive-streaming)
 - [Laravel Applications](#laravel-applications)
@@ -31,13 +31,13 @@ Run `pnpm docs:build` to generate the static site under `docs/dist/open-source-d
 
 <a name="install-locally"></a>
 
-## Install Locally
+## Installation
 
-Install Rust 1.99 or later and matching FFmpeg and FFprobe releases, version 9.0 or later. Add the package to your application's `Cargo.toml`. This example places the FFmpeg checkout beside the application.
+Install Rust 1.99 or later and matching FFmpeg and FFprobe releases, version 9.0 or later. Add the beta to your application's `Cargo.toml`.
 
 ```toml
 [dependencies]
-laravel-ffmpeg = { path = "../laravel-rust-ffmpeg" }
+laravel-ffmpeg = "0.1.0-beta.1"
 ```
 
 The default `laravel` feature uses the published `laravel-rust` crate, version 0.1.2 or later in the 0.1 series. It includes the service provider, storage disks, queues and playback routes. Use `default-features = false` for the synchronous media API alone.

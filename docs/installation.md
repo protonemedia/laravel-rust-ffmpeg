@@ -17,14 +17,13 @@ composer require pbmedia/laravel-ffmpeg
 ```
 
 ```toml [Laravel Rust]
-# Cargo.toml in an application next to the FFmpeg checkout
 [dependencies]
-laravel-ffmpeg = { path = "../laravel-rust-ffmpeg" }
+laravel-ffmpeg = "0.1.0-beta.1"
 ```
 
 :::
 
-**FFmpeg for Laravel Rust is in beta.** The Rust example installs it from your local FFmpeg checkout. Cargo resolves the framework from crates.io, as in the [Laravel Rust application skeleton](https://github.com/laravel/rust).
+**FFmpeg for Laravel Rust is in beta.** Cargo resolves the package and framework from crates.io. The [Laravel Rust application skeleton](https://github.com/laravel/rust) includes the framework dependency.
 
 Composer discovers the PHP service provider and facade. Applications on Laravel 9 through 12 may install [version 8](https://github.com/protonemedia/laravel-ffmpeg/tree/8.x). Cargo enables the `laravel` feature by default, including the service provider, disks, queues, and signed playback routes. For synchronous processing outside Laravel, you may set `default-features = false` on the dependency.
 
