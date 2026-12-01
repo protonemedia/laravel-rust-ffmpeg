@@ -49,11 +49,18 @@ pub(crate) use register_job;
 /// The provider installs this typed section before the application's configuration runs.
 #[derive(Clone, Debug)]
 pub struct LaravelConfig {
+    /// Settings for the [`Ffmpeg`] singleton. [`LaravelConfig::from_env`] reads them from
+    /// `FFMPEG_BINARIES`, `FFPROBE_BINARIES`, `FFMPEG_TIMEOUT` and the other `FFMPEG_*` variables.
     pub engine: Config,
+    /// Dispatches [`ExportEvent`] and parallel HLS completion events. Reads `FFMPEG_ENABLE_EVENTS`
+    /// and defaults to true. Job receipts are written either way.
     pub enable_events: bool,
     /// Use a private disk shared by workers and processes that retrieve job results.
     pub results_disk: String,
+    /// Queue connection for export jobs, from `FFMPEG_QUEUE_CONNECTION`. `None` uses the
+    /// application's default connection.
     pub queue_connection: Option<String>,
+    /// Queue name for export jobs, from `FFMPEG_QUEUE`. `None` uses the connection's default queue.
     pub queue: Option<String>,
     /// Total attempts, including the first execution.
     pub queue_tries: u32,
@@ -79,6 +86,9 @@ impl Default for LaravelConfig {
 }
 
 impl LaravelConfig {
+    /// Builds the section from `FFMPEG_*` environment variables, using [`Config::default`] for
+    /// unset engine settings. Timeouts and backoff delays are whole seconds, and
+    /// `FFMPEG_QUEUE_BACKOFF` is a comma-separated list. The results disk defaults to `local`.
     pub fn from_env(env: &Env) -> Self {
         let defaults = Config::default();
         Self {
@@ -198,6 +208,8 @@ impl<'de, T: DeserializeOwned> Deserialize<'de> for Sealed<T> {
     }
 }
 
+/// Registers [`LaravelConfig`] from the environment, the [`Ffmpeg`] and [`MediaService`]
+/// singletons, and the `ffmpeg:doctor` console command.
 #[derive(Debug)]
 pub struct FfmpegServiceProvider;
 
@@ -298,7 +310,9 @@ impl Doctor {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DiskPath {
+    /// Name of a disk in the application's filesystems configuration.
     pub disk: String,
+    /// Object key relative to the disk root, such as `lessons/encoded.mp4`.
     pub path: String,
 }
 
@@ -307,6 +321,7 @@ impl DiskPath {
         Self::new(::laravel::config().filesystems.default.clone(), path)
     }
 
+    /// Creates a location and checks it with [`DiskPath::validate`].
     pub fn new(disk: impl Into<String>, path: impl Into<String>) -> crate::Result<Self> {
         let location = Self {
             disk: disk.into(),
@@ -316,6 +331,9 @@ impl DiskPath {
         Ok(location)
     }
 
+    /// Checks that the disk name is not blank and that the path is a disk-relative key. A key may
+    /// not contain a URL scheme, a backslash, a control character, or an empty, `.`, `..` or
+    /// `.laravel-storage-*` segment.
     pub fn validate(&self) -> crate::Result<()> {
         if self.disk.trim().is_empty() || self.disk.chars().any(char::is_control) {
             return Err(Error::invalid("A named storage disk is required"));
@@ -329,15 +347,19 @@ impl DiskPath {
         storage::disk(&self.disk)
     }
 
+    /// Returns the object's size in bytes.
     pub async fn size(&self) -> Result<u64> {
         self.resolve_disk()?.size(&self.path).await
     }
+    /// Opens the object for a streaming read.
     pub async fn read_stream(&self) -> Result<storage::ReadFile> {
         self.resolve_disk()?.read_stream(&self.path).await
     }
+    /// Returns the URL the disk reports for the object.
     pub async fn url(&self) -> Result<String> {
         self.resolve_disk()?.url(&self.path).await
     }
+    /// Returns the disk's temporary URL for the object, valid until `expires`.
     pub async fn temporary_url(
         &self,
         expires: impl Into<::laravel::time::Moment>,
@@ -346,6 +368,7 @@ impl DiskPath {
             .temporary_url(&self.path, expires)
             .await
     }
+    /// Deletes the object from its disk.
     pub async fn delete(&self) -> Result<()> {
         self.resolve_disk()?.delete(&self.path).await
     }
@@ -394,8 +417,12 @@ struct PlanData {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VideoRendition {
+    /// Unique name made of ASCII letters, digits, `-` and `_`, starting with a letter or digit.
+    /// `entry` and names starting with `rendition-` are reserved.
     pub name: String,
+    /// Target video bitrate in bits per second. Must be positive.
     pub bitrate: u32,
+    /// Frame size as `[width, height]`, both even and positive. `None` keeps the source size.
     pub size: Option<[u32; 2]>,
 }
 
@@ -403,45 +430,74 @@ pub struct VideoRendition {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ExportOperation {
+    /// Encodes one file. The destination extension must name a supported container, such as
+    /// `mp4`, `mkv`, `webm`, `mp3` or `wav`. Only this operation accepts encoder settings.
     #[default]
     Encode,
+    /// Runs a speed change, still, loudness pass, join or audio mix. The destination must be a
+    /// container that [`ExportOperation::Encode`] accepts.
     Transform {
+        /// The transform to render, including any extra disk inputs it reads.
         #[serde(deserialize_with = "transform_recipe::restore_json")]
         recipe: TransformRecipe,
     },
+    /// Saves one frame to a `.jpg`, `.jpeg` or `.png` destination.
     Frame {
+        /// Position of the frame in seconds. Must be finite and nonnegative.
         #[serde(deserialize_with = "transform_recipe::restore_json")]
         at: f64,
+        /// Image size as `[width, height]` in pixels. `None` keeps the source size.
         size: Option<[u32; 2]>,
     },
+    /// Renders an animated `.gif` preview.
     Gif {
+        /// Output width in pixels, from 1 to 65535.
         width: u32,
+        /// Frame rate in frames per second. Must be finite and positive.
         #[serde(deserialize_with = "transform_recipe::restore_json")]
         fps: f64,
     },
+    /// Draws the audio waveform to a `.jpg`, `.jpeg` or `.png` destination.
     Waveform {
+        /// Image size as `[width, height]` in pixels, both positive.
         size: [u32; 2],
     },
+    /// Writes waveform peak data to a `.json` destination.
     WaveformPeaks {
+        /// Audio samples summarized by each peak bucket. Must be positive.
         samples_per_bucket: u64,
     },
+    /// Writes a `.vtt` thumbnail track. Its JPEG sheets are published in a fresh
+    /// `sheets-<uuid>` directory beside the track.
     Storyboard {
+        /// Seconds between thumbnails, a whole number of milliseconds and at least 0.001.
         #[serde(deserialize_with = "transform_recipe::restore_json")]
         interval: f64,
+        /// Thumbnails per sheet as `[columns, rows]`, both positive.
         grid: [u32; 2],
+        /// Thumbnail size as `[width, height]` in pixels, both positive.
         size: [u32; 2],
     },
+    /// Renders an HLS presentation with an `.m3u8` master playlist as the destination.
     Hls {
+        /// Target segment duration in seconds, from 0.1 to 3600.
         #[serde(deserialize_with = "transform_recipe::restore_json")]
         segment_seconds: f64,
+        /// Video variants, at least one.
         renditions: Vec<VideoRendition>,
+        /// Uses fragmented MP4 segments instead of MPEG-TS. Defaults to false.
         #[serde(default)]
         fmp4: bool,
     },
+    /// Renders a DASH presentation with an `.mpd` manifest as the destination.
     Dash {
+        /// Target segment duration in seconds, from 0.1 to 3600.
         #[serde(deserialize_with = "transform_recipe::restore_json")]
         segment_seconds: f64,
+        /// Video representations of the first video stream, at least one.
         renditions: Vec<VideoRendition>,
+        /// Bitrate in bits per second for an `audio` representation of the first audio stream.
+        /// `None` omits audio. When set, it must be positive and no rendition may be named `audio`.
         audio_bitrate: Option<u32>,
     },
 }
@@ -568,10 +624,14 @@ impl ExportPlan {
         ExportJob::new(self).dispatch().await
     }
 
+    /// Creates a plain encode from `input` to `output`. See [`ExportPlan::for_operation`] for the checks.
     pub fn new(input: DiskPath, output: DiskPath) -> crate::Result<Self> {
         Self::for_operation(input, output, ExportOperation::Encode)
     }
 
+    /// Creates a plan that runs `operation`, checking its parameters against the destination
+    /// extension. Fails when the output replaces the input or an extra input, or when an input
+    /// is a playlist or manifest such as `.m3u8` or `.mpd`.
     pub fn for_operation(
         input: DiskPath,
         output: DiskPath,
@@ -588,6 +648,7 @@ impl ExportPlan {
         .try_into()
     }
 
+    /// Creates an encode that applies the output settings in `recipe`.
     pub fn from_recipe(
         input: DiskPath,
         output: DiskPath,
@@ -596,20 +657,26 @@ impl ExportPlan {
         Self::new(input, output)?.with_recipe(recipe)
     }
 
+    /// Replaces the encode's output settings and validates the plan again. Fails unless the
+    /// plan is an [`ExportOperation::Encode`].
     pub fn with_recipe(mut self, recipe: OutputRecipe) -> crate::Result<Self> {
         self.0.recipe = Some(recipe);
         self.0.try_into()
     }
 
+    /// Sets the video and audio encoders, such as `libx264` and `aac`, which override the
+    /// recipe's codecs. `None` leaves that stream to the recipe. Fails unless the plan is an encode.
     pub fn with_codecs(mut self, video: Option<&str>, audio: Option<&str>) -> crate::Result<Self> {
         self.0.video_codec = video.map(str::to_owned);
         self.0.audio_codec = audio.map(str::to_owned);
         self.0.try_into()
     }
 
+    /// Returns the source location.
     pub fn input(&self) -> &DiskPath {
         &self.0.input
     }
+    /// Returns the destination of the entry file, such as the encoded file or master playlist.
     pub fn output(&self) -> &DiskPath {
         &self.0.output
     }
@@ -747,12 +814,14 @@ impl TryFrom<PlanData> for ExportPlan {
 /// Keeps the downloaded input alive and exposes its [`Media`] methods for probing and processing.
 #[derive(Debug)]
 pub struct StagedMedia {
+    /// The input opened from its local copy.
     pub media: Media,
     workspace: Arc<Workspace>,
     path: PathBuf,
 }
 
 impl StagedMedia {
+    /// Returns the path of the downloaded copy in the private workspace.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -766,14 +835,17 @@ impl std::ops::Deref for StagedMedia {
     }
 }
 
+/// Receipt for the files an export published to named disks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiskExportResult {
     /// Per-file metadata. Receipts written before this field existed deserialize with an empty inventory.
     #[serde(default, skip_serializing_if = "ArtifactInventory::is_empty")]
     pub artifacts: ArtifactInventory<DiskPath>,
+    /// The entry file, such as the encoded file or master playlist. For a composition, the first output.
     pub output: DiskPath,
     /// Total size of the published files.
     pub bytes: u64,
+    /// Every published location in upload order. Single-entry exports upload the entry last.
     pub files: Vec<DiskPath>,
     /// Retain the protected playback descriptor for exports made with an HLS plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -781,6 +853,7 @@ pub struct DiskExportResult {
 }
 
 impl DiskExportResult {
+    /// Returns every published location in upload order.
     pub fn files(&self) -> &[DiskPath] {
         &self.files
     }
@@ -811,13 +884,16 @@ impl DiskExportResult {
 #[derive(Debug, thiserror::Error)]
 #[error("Could not publish {destination:?}: {source}")]
 pub struct DiskPublicationError {
+    /// The location whose write failed.
     pub destination: DiskPath,
+    /// Locations written before the failure. They stay on their disks until the application deletes them.
     pub published: Vec<DiskPath>,
     #[source]
     source: Box<dyn std::error::Error + Send + Sync>,
 }
 
 impl DiskPublicationError {
+    /// Wraps the storage error `cause` for `destination` and records the locations already `published`.
     pub fn new(destination: DiskPath, published: Vec<DiskPath>, cause: ::laravel::Error) -> Self {
         Self {
             destination,
@@ -826,6 +902,8 @@ impl DiskPublicationError {
         }
     }
 
+    /// Returns the published locations when `error` is a [`DiskPublicationError`], or an empty
+    /// slice for any other error.
     pub fn published_from(error: &::laravel::Error) -> &[DiskPath] {
         error
             .downcast_ref::<Self>()
@@ -833,47 +911,70 @@ impl DiskPublicationError {
     }
 }
 
+/// Identifies one worker attempt of a queued export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QueuedAttempt {
+    /// ID of the queued job, which also names its receipt.
     pub job_id: JobId,
+    /// Attempt number, starting at 1.
     pub number: u32,
 }
 
+/// The stage an [`ExportEvent`] reports.
 #[derive(Debug, Clone)]
 pub enum ExportState {
+    /// The export is about to stage its input.
     Starting,
+    /// The encoder reported progress. Updates may be combined, and the percentage may be unknown.
     Progress(Progress),
+    /// Every file was published. Carries the receipt.
     Completed(DiskExportResult),
+    /// The export failed.
     Failed {
+        /// The error that ended the export.
         error: ::laravel::Error,
+        /// Locations written before the failure. They remain on their disks.
         published: Vec<DiskPath>,
     },
+    /// The export stopped with [`Error::Cancelled`].
     Cancelled,
 }
 
 /// Dispatched to Laravel listeners for direct exports and for each worker attempt.
 #[derive(Debug, Clone)]
 pub struct ExportEvent {
+    /// The plan being run.
     pub plan: ExportPlan,
+    /// The worker attempt of a queued export. `None` for a direct [`MediaService::export`] call.
     pub attempt: Option<QueuedAttempt>,
+    /// The stage the export reached.
     pub state: ExportState,
 }
 
 /// A durable receipt on the configured results disk. A manually retried failure can become a success.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JobResult {
+    /// The job published every file.
     Completed {
+        /// Number of the attempt that completed, starting at 1.
         attempt: u32,
+        /// Receipt for the published files.
         result: DiskExportResult,
     },
+    /// Laravel marked the job as failed.
     Failed {
+        /// Number of the attempt that failed last.
         attempt: u32,
+        /// The planned entry destination. For a composition, its first output.
         output: DiskPath,
+        /// Locations written before the failure. Older receipts without this field have an empty list.
         #[serde(default)]
         published: Vec<DiskPath>,
     },
 }
 
+/// Stages named-disk inputs, renders on Laravel's blocking pool and publishes to named disks.
+/// [`FfmpegServiceProvider`] registers it as a singleton.
 #[derive(Debug)]
 pub struct MediaService {
     engine: Arc<Ffmpeg>,
@@ -881,10 +982,13 @@ pub struct MediaService {
 }
 
 impl MediaService {
+    /// Returns the engine built from [`LaravelConfig::engine`].
     pub fn engine(&self) -> &Ffmpeg {
         &self.engine
     }
 
+    /// Inspects both binaries and checks the temporary directory on the blocking pool, as the
+    /// `ffmpeg:doctor` command does.
     pub async fn doctor(&self) -> Result<Capabilities> {
         let engine = self.engine.clone();
         Ok(task::spawn_blocking(move || engine.doctor()).await??)
@@ -925,6 +1029,8 @@ impl MediaService {
         .await??)
     }
 
+    /// Runs the plan now and returns its receipt. Emits [`ExportEvent`]s when events are enabled
+    /// and writes no job receipt.
     pub async fn export(&self, plan: &ExportPlan) -> Result<DiskExportResult> {
         self.run(plan, None).await
     }
@@ -934,6 +1040,8 @@ impl MediaService {
         plan.queue().await
     }
 
+    /// Reads the receipt of a queued export or composition from `ffmpeg/jobs/{id}.json` on the
+    /// results disk. Returns `None` until the job completes or fails.
     pub async fn result(&self, id: JobId) -> Result<Option<JobResult>> {
         let disk = storage::disk(&self.config.results_disk)?;
         match disk.json(&receipt_path(id)).await {
@@ -1346,6 +1454,7 @@ pub struct ExportJob {
 }
 
 impl ExportJob {
+    /// Wraps a plan in a job. The serialized payload holds the plan encrypted with the application key.
     pub fn new(plan: ExportPlan) -> Self {
         Self { plan: Sealed(plan) }
     }
@@ -1363,6 +1472,7 @@ impl ExportJob {
         pending
     }
 
+    /// Runs the job in the current process through Laravel's synchronous dispatch.
     pub async fn dispatch_sync(self) -> Result<()> {
         queue::dispatch_sync(self).await
     }

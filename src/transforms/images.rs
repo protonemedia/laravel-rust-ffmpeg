@@ -44,6 +44,8 @@ pub(super) fn image_dimensions(media: &Media, path: &Path, encoder: &str) -> Res
         .ok_or_else(|| Error::invalid("Encoded image has no dimensions"))
 }
 
+/// Extracts one frame of the first video stream as a JPEG or PNG image with square pixels.
+/// Created by [`Media::frame`].
 #[derive(Debug)]
 pub struct Frame<'a> {
     media: &'a Media,
@@ -52,6 +54,7 @@ pub struct Frame<'a> {
 }
 
 impl Frame<'_> {
+    /// Appends an FFmpeg video filter. Geometry methods add to the same chain in call order.
     #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
         self.filters.push(expression.into());
@@ -91,6 +94,8 @@ impl Frame<'_> {
     }
 
     default_inspect!("frame.jpg");
+    /// Describes the FFmpeg pass for saving to `dest` without accessing files or running
+    /// processes. The extension of `dest` selects JPEG or PNG encoding.
     pub fn inspect_for(&self, dest: impl AsRef<Path>) -> Result<TransformInspection> {
         Ok(describe(
             self.media,
@@ -117,11 +122,16 @@ impl Frame<'_> {
         Ok(path)
     }
 
+    /// Returns the frame as JPEG bytes without publishing a file. On a local source, fails
+    /// when the time is at or beyond the media duration.
     pub fn get(&self) -> Result<Vec<u8>> {
         let work = stage(self.media)?;
         Ok(fs::read(self.render(&work, Path::new("frame.jpg"))?)?)
     }
 
+    /// Extracts the frame and publishes it at `destination`, which needs a `.jpg`, `.jpeg` or
+    /// `.png` extension. On a local source, fails when the time is at or beyond the media
+    /// duration.
     pub fn save(&self, destination: impl AsRef<Path>) -> Result<ExportResult> {
         let dest = destination.as_ref();
         let work = stage(self.media)?;
@@ -133,7 +143,10 @@ impl Frame<'_> {
 /// Sampling interval in seconds, or the exact number of evenly spaced frames.
 #[derive(Clone, Copy, Debug)]
 pub enum FrameSampling {
+    /// One frame per interval of this many seconds; the interval is at least one microsecond.
     Every(f64),
+    /// Exactly this many frames spread evenly over the clipped duration, which requires a
+    /// known positive media duration.
     Count(u32),
 }
 
@@ -209,6 +222,8 @@ impl std::fmt::Debug for Board<'_> {
     }
 }
 
+/// Extracts a numbered image sequence from the first video stream at a fixed interval or as a
+/// fixed number of frames. Created by [`Media::frames`].
 #[derive(Debug)]
 pub struct Frames<'a> {
     media: &'a Media,
@@ -218,10 +233,13 @@ pub struct Frames<'a> {
     quality: Option<u8>,
 }
 
+/// Packs thumbnails sampled at a fixed interval into grid sheets with FFmpeg's `tile` filter
+/// and can write WebVTT cues that point at each thumbnail. Created by [`Media::storyboard`].
 #[derive(Debug)]
 pub struct Storyboard<'a>(Frames<'a>);
 
 impl<'a> Storyboard<'a> {
+    /// Sets the number of thumbnail columns and rows on each sheet. Defaults to 5 by 5.
     #[must_use]
     pub fn grid(mut self, columns: u32, rows: u32) -> Self {
         let board = self.0.board.as_mut().unwrap();
@@ -229,6 +247,8 @@ impl<'a> Storyboard<'a> {
         board.rows = rows;
         self
     }
+    /// Sets the outer border and the gap between thumbnails in pixels, as the `margin` and
+    /// `padding` options of FFmpeg's `tile` filter. Both default to 0.
     #[must_use]
     pub fn spacing(mut self, margin: u32, padding: u32) -> Self {
         let board = self.0.board.as_mut().unwrap();
@@ -236,41 +256,60 @@ impl<'a> Storyboard<'a> {
         board.padding = padding;
         self
     }
+    /// Writes WebVTT cues to `dest`, which needs a `.vtt` extension. Each cue covers one
+    /// interval and points at its thumbnail with a `#xywh=` fragment; sheet URLs are relative
+    /// to the cue file unless [`Storyboard::sheet_url`] builds them.
     #[must_use]
     pub fn vtt(mut self, dest: impl Into<PathBuf>) -> Self {
         self.0.board.as_mut().unwrap().cues = Some(dest.into());
         self
     }
+    /// Builds the sheet URL used in the WebVTT cues from each sheet's destination path and its
+    /// 1-based number. URLs must be nonempty and cannot contain whitespace, control characters
+    /// or `#`.
     #[must_use]
     pub fn sheet_url(mut self, f: impl Fn(&Path, usize) -> Result<String> + 'a) -> Self {
         self.0.board.as_mut().unwrap().sheet_url = Some(Box::new(f));
         self
     }
+    /// Covers only `duration` seconds from `start` seconds; `None` continues to the end. Cue
+    /// times start at zero at the clip start.
     #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.0 = self.0.clip(start, duration);
         self
     }
     geometry!(0.processing.filters);
+    /// Sets FFmpeg's `-q:v` encoder quality for the sheets. For JPEG, lower values mean higher
+    /// quality.
     #[must_use]
     pub fn quality(mut self, quality: u8) -> Self {
         self.0 = self.0.quality(quality);
         self
     }
+    /// Appends an FFmpeg video filter that runs on each frame before sampling and tiling.
+    /// Geometry methods add to the same chain in call order and size each thumbnail.
     #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
         self.0 = self.0.video_filter(expression);
         self
     }
     default_inspect!("sheet-%d.jpg");
+    /// Describes the FFmpeg pass for the sheet `pattern` without probing the source or running
+    /// FFmpeg. The sheet count appears as the `[sheets]` placeholder.
     pub fn inspect_for(&self, pattern: impl AsRef<Path>) -> Result<TransformInspection> {
         self.0.inspect_for(pattern)
     }
 
+    /// Probes the clipped source duration to resolve the sheet count, then describes the
+    /// FFmpeg pass. No sheets or cues are written.
     pub fn analyze_for(&self, pattern: impl AsRef<Path>) -> Result<TransformInspection> {
         self.0.analyze_for(pattern)
     }
 
+    /// Renders the sheets as numbered images following `pattern`, such as `sheet-%03d.jpg`,
+    /// writes the cues when [`Storyboard::vtt`] is set, and publishes the sheets before the
+    /// cue file. Requires a known positive media duration.
     pub fn save(&self, pattern: impl AsRef<Path>) -> Result<ExportResult> {
         self.0.save(pattern)
     }
@@ -284,12 +323,15 @@ struct SequenceCommand {
 }
 
 impl Frames<'_> {
+    /// Samples only `duration` seconds from `start` seconds; `None` continues to the end.
     #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.processing.clip = Some(Clip { start, duration });
         self
     }
 
+    /// Appends an FFmpeg video filter that runs on each frame before sampling. Geometry methods
+    /// add to the same chain in call order.
     #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
         self.processing.filters.push(expression.into());
@@ -298,6 +340,8 @@ impl Frames<'_> {
 
     geometry!(processing.filters);
 
+    /// Sets FFmpeg's `-q:v` encoder quality for the images. For JPEG, lower values mean higher
+    /// quality.
     #[must_use]
     pub fn quality(mut self, quality: u8) -> Self {
         self.quality = Some(quality);
@@ -305,6 +349,8 @@ impl Frames<'_> {
     }
 
     default_inspect!("frame-%d.jpg");
+    /// Describes the FFmpeg pass for the numbered `dest` pattern without accessing files or
+    /// running processes. With [`FrameSampling::Count`] the duration appears as `[duration]`.
     pub fn inspect_for(&self, dest: impl AsRef<Path>) -> Result<TransformInspection> {
         let command = self.command(Files::Preview, dest.as_ref(), None)?;
         Ok(describe(self.media, vec![command.pass]))
@@ -444,6 +490,10 @@ impl Frames<'_> {
         })
     }
 
+    /// Extracts the images and publishes them as numbered files following `destination`, a
+    /// pattern such as `frame-%05d.jpg` with one `%d` or `%01d` to `%09d` placeholder. Numbers
+    /// start at 1, and the result lists every published file. If publication stops partway,
+    /// [`Error::Publication`] lists the files already written.
     pub fn save(&self, destination: impl AsRef<Path>) -> Result<ExportResult> {
         let dest = destination.as_ref();
         let encoder = codec(dest)?;
@@ -620,6 +670,8 @@ impl Board<'_> {
 }
 
 impl Media {
+    /// Starts a [`Frame`] at `at` seconds, which must be finite and nonnegative. RTSP sources
+    /// accept only 0, which captures the current frame.
     pub fn frame(&self, at: f64) -> Frame<'_> {
         Frame {
             media: self,
@@ -627,6 +679,7 @@ impl Media {
             filters: FilterList::default(),
         }
     }
+    /// Starts a [`Frames`] sequence sampled at a fixed interval or as a fixed number of frames.
     pub fn frames(&self, sampling: FrameSampling) -> Frames<'_> {
         Frames {
             media: self,
@@ -636,6 +689,8 @@ impl Media {
             quality: None,
         }
     }
+    /// Starts a [`Storyboard`] with one thumbnail every `every` seconds, which must be a
+    /// positive whole number of milliseconds, on 5 by 5 sheets without margin or padding.
     pub fn storyboard(&self, every: f64) -> Storyboard<'_> {
         let mut frames = self.frames(FrameSampling::Every(every));
         frames.board = Some(Board {

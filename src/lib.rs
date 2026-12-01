@@ -1,5 +1,7 @@
 #![cfg_attr(feature = "laravel", doc = include_str!("../README.md"))]
 //! FFmpeg for Laravel Rust, with FFprobe for inspecting media.
+// Integration tests and build.rs share the [lints] table, so the documentation lint lives here.
+#![warn(missing_docs)]
 pub mod artifacts;
 #[cfg(feature = "laravel")]
 mod disk_input;
@@ -17,9 +19,9 @@ pub use artifacts::{Artifact, ArtifactInventory, ArtifactRole, HlsGroup};
 pub use engine::{
     Config, Error, Ffmpeg, ProcessOutput, ProcessSummary, Progress, ProgressPhase, Result,
 };
+pub use http::header::{HeaderMap, HeaderName, HeaderValue};
 pub use media::Media;
 pub use probe::{Capabilities, ProbeResult, Stream};
-pub use http::header::{HeaderMap, HeaderName, HeaderValue};
 pub use workspace::{ExportResult, Workspace};
 #[cfg(feature = "laravel")]
 pub mod parallel_hls;

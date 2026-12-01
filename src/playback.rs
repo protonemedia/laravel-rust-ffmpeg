@@ -143,8 +143,11 @@ impl<M: PlaybackModel> PlaybackSource for M {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DiskInventory {
+    /// Location of the published master playlist. Other files default to the same disk,
+    /// relative to its directory.
     pub master: DiskPath,
     presentation: Box<Inventory>,
+    /// Disk objects for logical HLS IDs stored elsewhere, such as keys on a separate private disk.
     #[serde(default)]
     pub locations: BTreeMap<String, DiskPath>,
     /// Publication roles and ownership for the export that produced this descriptor.
@@ -223,6 +226,7 @@ impl std::fmt::Debug for PlaybackInventory {
 }
 
 impl PlaybackInventory {
+    /// Indexes a presentation in a local directory. Requests read its files from the local filesystem.
     pub fn new(presentation: Presentation) -> Self {
         let resources = presentation
             .files()

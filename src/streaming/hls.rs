@@ -10,17 +10,28 @@ use std::fs;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
+/// The playlist type written to each media playlist of a finite HLS export. Every type
+/// publishes complete playlists that end with `EXT-X-ENDLIST`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum PlaylistType {
+    /// Writes `EXT-X-PLAYLIST-TYPE:VOD`. The default, and required for merging and parallel
+    /// composition.
     Vod,
+    /// Writes `EXT-X-PLAYLIST-TYPE:EVENT`.
     Event,
+    /// Omits the `EXT-X-PLAYLIST-TYPE` tag.
     Live,
 }
 
+/// AES-128 key policy for an encrypted MPEG-TS HLS export. Every segment gets its own random IV.
 #[derive(Clone)]
 pub enum Encryption {
+    /// Generates one random 16-byte key per save, shared by every variant and audio rendition.
     Random,
+    /// Uses these 16 raw bytes as the only key.
     Fixed([u8; 16]),
+    /// Generates a new random key every given number of segments in each playlist. Segments at
+    /// the same position in different playlists share a key. Zero is rejected.
     RotateEvery(usize),
 }
 
@@ -34,27 +45,37 @@ impl std::fmt::Debug for Encryption {
     }
 }
 
+/// Custom paths for one variant's or rendition's files, relative to the generation directory
+/// beside the master. Unset paths keep the generated names. Each path must be a plain relative
+/// path without `.` or `..` components, keeping the generated file's extension.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct HlsPaths {
+    /// Path of the media playlist, ending in `.m3u8`.
     pub playlist: Option<String>,
     /// One %d or %01d through %09d conversion in the basename.
     pub segments: Option<String>,
+    /// Path of the fMP4 initialization file, ending in `.mp4`. Used only with
+    /// [`HlsExport::fmp4`].
     pub init: Option<String>,
 }
 
 impl HlsPaths {
+    /// Sets the media playlist path, such as `lists/720p/index.m3u8`.
     #[must_use]
     pub fn playlist(mut self, path: impl Into<String>) -> Self {
         self.playlist = Some(path.into());
         self
     }
 
+    /// Sets the segment path pattern, such as `segments/720p/part-%03d.ts`. The segment
+    /// number replaces the one `%d` or `%01d` through `%09d` in the basename.
     #[must_use]
     pub fn segments(mut self, pattern: impl Into<String>) -> Self {
         self.segments = Some(pattern.into());
         self
     }
 
+    /// Sets the fMP4 initialization file path, such as `video/720p/start.mp4`.
     #[must_use]
     pub fn init(mut self, path: impl Into<String>) -> Self {
         self.init = Some(path.into());
@@ -62,26 +83,54 @@ impl HlsPaths {
     }
 }
 
+/// One entry in the master playlist: a video quality with optional in-band audio, or an
+/// audio-only stream.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HlsVariant {
+    /// Extra video encoder settings. A codec or bitrate set here overrides `video_codec` and
+    /// `video_bitrate`, and a CRF replaces the target bitrate. Its filters run after
+    /// `video_filters`.
     #[serde(default)]
     pub video_settings: crate::export::Track,
+    /// Extra audio encoder settings, applied like `video_settings`.
     #[serde(default)]
     pub audio_settings: crate::export::Track,
+    /// Custom paths for this variant's playlist, segments and initialization file.
     #[serde(default)]
     pub paths: HlsPaths,
+    /// Name used for the generated files and as the master's `STABLE-VARIANT-ID`. ASCII
+    /// letters, digits, `_` and `-`, unique, and not `entry`, `rendition-*` or `*-info`.
     pub name: String,
+    /// Video encoder, `libx264` by default. `copy` keeps the source video, and `None` makes
+    /// an audio-only variant.
     pub video_codec: Option<String>,
+    /// Target video bitrate in bits per second, passed as `-b:v` unless a CRF is set. The
+    /// master's `BANDWIDTH` is measured from the encoded segments instead.
     pub video_bitrate: u32,
+    /// Encoder for in-band audio, `aac` by default. `None` leaves audio out of this
+    /// variant's segments.
     pub audio_codec: Option<String>,
+    /// Target in-band audio bitrate in bits per second, 128,000 by default.
     pub audio_bitrate: u32,
+    /// Width in pixels for the variant's final scale filter. With only one dimension set,
+    /// the other keeps the aspect ratio, rounded to an even number.
     pub width: Option<u32>,
+    /// Height in pixels for the variant's final scale filter. With only one dimension set,
+    /// the other keeps the aspect ratio, rounded to an even number.
     pub height: Option<u32>,
+    /// FFmpeg `-map` for the video, `0:v:0` by default, or a `[label]` output of
+    /// [`HlsExport::filter_complex`].
     pub video_map: String,
+    /// FFmpeg `-map` for in-band audio. Defaults to `0:a:0?`, which tolerates a source
+    /// without audio.
     pub audio_map: String,
+    /// Audio rendition group written as the master's `AUDIO` attribute.
     pub audio_group: Option<String>,
+    /// Subtitle rendition group written as the master's `SUBTITLES` attribute.
     pub subtitle_group: Option<String>,
+    /// Video filter expressions for this variant, applied after the export-wide filters.
     pub video_filters: Vec<String>,
+    /// Audio filter expressions for this variant, applied in order.
     pub audio_filters: Vec<String>,
 }
 
@@ -182,14 +231,20 @@ impl HlsVariant {
             self.height = None;
         }
     }
+    /// Scales the video to exactly `width` by `height` pixels. An earlier scale call stays
+    /// in the filter chain before this one.
     #[must_use]
     pub fn resize(self, width: u32, height: u32) -> Self {
         self.scale_to(Some(width), Some(height))
     }
+    /// Scales the video to `width` pixels, keeping the aspect ratio with an even height and
+    /// square pixels.
     #[must_use]
     pub fn width(self, width: u32) -> Self {
         self.scale_to(Some(width), None)
     }
+    /// Scales the video to `height` pixels, keeping the aspect ratio with an even width and
+    /// square pixels.
     #[must_use]
     pub fn height(self, height: u32) -> Self {
         self.scale_to(None, Some(height))
@@ -200,22 +255,29 @@ impl HlsVariant {
         self.height = height;
         self
     }
+    /// Plays audio from the named rendition group, written as the master's `AUDIO` attribute,
+    /// and drops this variant's in-band audio.
     #[must_use]
     pub fn audio_group(mut self, group: impl Into<String>) -> Self {
         self.audio_group = Some(group.into());
         self.audio_codec = None;
         self
     }
+    /// Offers subtitles from the named rendition group, written as the master's `SUBTITLES`
+    /// attribute.
     #[must_use]
     pub fn subtitle_group(mut self, group: impl Into<String>) -> Self {
         self.subtitle_group = Some(group.into());
         self
     }
+    /// Leaves audio out of this variant's segments.
     #[must_use]
     pub fn video_only(mut self) -> Self {
         self.audio_codec = None;
         self
     }
+    /// Drops the video and requires the first audio stream, replacing the audio map with
+    /// `0:a:0`.
     #[must_use]
     pub fn audio_only(mut self) -> Self {
         self.video_codec = None;
@@ -238,19 +300,35 @@ impl Track {
     }
 }
 
+/// An alternate audio or subtitle track, listed in the master with `EXT-X-MEDIA` and offered
+/// to every variant that references its group.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Rendition {
+    /// Custom paths for this rendition's playlist, segments and initialization file.
     #[serde(default)]
     pub paths: HlsPaths,
     track: Track,
+    /// Group written as `GROUP-ID` and referenced by variants. ASCII letters, digits, `_`
+    /// and `-`, starting with a letter or digit.
     pub group: String,
+    /// Display name written as `NAME`, unique within its group. Quotes, backslashes and
+    /// control characters are rejected.
     pub name: String,
+    /// FFmpeg `-map` for the rendition's single stream, such as `0:a:1` or `1:s:0`.
     pub map: String,
+    /// Language written as `LANGUAGE`, such as `en`. ASCII letters, digits, `_` and `-`.
     pub language: Option<String>,
+    /// Writes `DEFAULT=YES`. A group may have one default rendition, which must also be
+    /// autoselectable.
     pub default: bool,
+    /// Writes `AUTOSELECT=YES`. `true` by default.
     pub autoselect: bool,
+    /// Writes `FORCED=YES` on a subtitle rendition. Audio renditions omit the attribute.
     pub forced: bool,
+    /// Value written as `CHANNELS`, such as `2` or `6`, using ASCII letters, digits and `/`.
+    /// It labels the playlist without changing the encoded channel count.
     pub channels: Option<String>,
+    /// Target bitrate of an audio rendition in bits per second, 128,000 by default.
     pub audio_bitrate: u32,
 }
 impl Rendition {
@@ -261,6 +339,7 @@ impl Rendition {
         self
     }
 
+    /// Sets the `LANGUAGE` attribute, such as `en`.
     #[must_use]
     pub fn language(mut self, language: impl Into<String>) -> Self {
         self.language = Some(language.into());
@@ -274,9 +353,12 @@ impl Rendition {
         self
     }
 
+    /// Whether this is an audio rendition rather than subtitles.
     pub fn is_audio(&self) -> bool {
         self.track == Track::Audio
     }
+    /// Creates an audio rendition encoded with AAC at 128,000 bits per second. It is
+    /// autoselectable and not the default.
     pub fn audio(
         group: impl Into<String>,
         name: impl Into<String>,
@@ -296,6 +378,8 @@ impl Rendition {
             audio_bitrate: 128000,
         }
     }
+    /// Creates a subtitle rendition, converted to one WebVTT segment spanning the presentation.
+    /// It is autoselectable and neither the default nor forced.
     pub fn subtitles(
         group: impl Into<String>,
         name: impl Into<String>,
@@ -334,6 +418,8 @@ type KeyUrl<'a> = dyn Fn(&Path, &str, usize) -> Result<String> + 'a;
 
 type PlaylistHook = dyn Fn(&str, &Path, Option<&str>) -> Result<String> + Send + Sync;
 
+/// Builder for a finite, adaptive HLS export with a master playlist, variants and optional
+/// alternate renditions. Create one with [`Media::hls`].
 pub struct HlsExport {
     hook: Option<Box<PlaylistHook>>,
     media: Media,
@@ -401,56 +487,74 @@ impl HlsExport {
         self
     }
 
+    /// Adds a variant to the master playlist. At least one is required.
     #[must_use]
     pub fn variant(mut self, variant: HlsVariant) -> Self {
         self.variants.push(variant);
         self
     }
+    /// Adds an alternate audio or subtitle rendition, which variants reference through its group.
     #[must_use]
     pub fn rendition(mut self, rendition: Rendition) -> Self {
         self.renditions.push(rendition);
         self
     }
+    /// Adds another input. The first added input is index 1 in stream maps.
     #[must_use]
     pub fn add_input(mut self, input: Media) -> Self {
         self.inputs.push(input);
         self
     }
+    /// Overlays a standalone PNG, JPEG or GIF image on every variant, after the variant's
+    /// filters and scaling. Watermarks require every variant to encode video and can't be
+    /// combined with added inputs or [`HlsExport::filter_complex`].
     #[must_use]
     pub fn watermark(mut self, image: Media, position: Watermark) -> Self {
         self.marks.push((image, position));
         self
     }
+    /// Adds a video filter that runs in every variant before the variant's own filters.
     #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
         self.filters.push(expression.into());
         self
     }
+    /// Sets a `-filter_complex` graph whose `[label]` outputs variants select as maps. Each
+    /// variant's command sends the labels that only other variants map to null sinks.
     #[must_use]
     pub fn filter_complex(mut self, expression: impl Into<String>) -> Self {
         self.graph = Some(expression.into());
         self
     }
+    /// Encodes `duration` seconds starting at `start` seconds, passed as `-ss` and `-t` after
+    /// the inputs. Requires a non-negative start and a positive duration.
     #[must_use]
     pub fn clip(mut self, start: f64, duration: f64) -> Self {
         self.clip = Some((start, duration));
         self
     }
+    /// Encrypts MPEG-TS segments with AES-128 using the given key policy. Not available with
+    /// [`HlsExport::fmp4`] or subtitle renditions.
     #[must_use]
     pub fn encrypt(mut self, encryption: Encryption) -> Self {
         self.encryption = Some(encryption);
         self
     }
+    /// Packages segments as fragmented MP4 (`.m4s`) with an initialization file per playlist
+    /// instead of MPEG-TS, and writes `EXT-X-VERSION:7` in the master.
     #[must_use]
     pub fn fmp4(mut self) -> Self {
         self.fragmented = true;
         self
     }
+    /// Encodes the video of each variant in two passes. Every video variant then needs a
+    /// target bitrate, not a CRF or `copy`.
     #[must_use]
     pub fn two_pass(mut self) -> Self {
         self.two_pass = true;
         self
     }
+    /// Sets the type of every media playlist. Defaults to [`PlaylistType::Vod`].
     #[must_use]
     pub fn playlist_type(mut self, kind: PlaylistType) -> Self {
         self.kind = kind;
@@ -879,6 +983,9 @@ impl HlsExport {
         Ok(stats)
     }
 
+    /// Encodes, validates and publishes the presentation. The master goes to `target`, which
+    /// needs an `.m3u8` extension, and every other file, including any keys, goes to a new
+    /// `media-*` directory beside it. The result's `artifacts` describe each published file.
     pub fn save(&self, target: impl AsRef<Path>) -> Result<ExportResult> {
         self.save_to(target.as_ref(), None)
     }

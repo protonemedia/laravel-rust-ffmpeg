@@ -35,12 +35,20 @@ impl Resource {
     }
 }
 impl Export {
+    /// Declares a local font or LUT file that a filter references as `{{name}}`, the whole value
+    /// of `drawtext`'s `fontfile` or `lut3d`'s `file` option. The file is copied into the private
+    /// workspace before encoding. Names must be distinct identifiers, and every declared
+    /// resource must be used.
     pub fn resource(self, name: &str, path: impl AsRef<Path>) -> Self {
         self.declare(name, Resource::File(path.as_ref().into()))
     }
+    /// Declares a standalone subtitle file for the `subtitles` filter's `filename` option,
+    /// referenced as `{{name}}`. FFprobe must find only subtitle streams in it.
     pub fn subtitle_resource(self, name: &str, path: impl AsRef<Path>) -> Self {
         self.declare(name, Resource::Subtitle(path.as_ref().into()))
     }
+    /// Declares literal text for the `drawtext` filter's `textfile` option, referenced as
+    /// `{{name}}`. The filter must also set `expansion=none`, and the text cannot contain NUL.
     pub fn text_resource(self, name: &str, text: impl Into<String>) -> Self {
         self.declare(name, Resource::Text(text.into()))
     }
@@ -55,6 +63,9 @@ impl Export {
     }
 }
 impl<C> Output<C> {
+    /// Draws `text` literally with the font file at `font`, at font size `size`, `x`, `y` pixels
+    /// from the top-left corner, in `color`, such as `white` or `#RRGGBB`. The font and text
+    /// are staged privately. Needs an FFmpeg build with the `drawtext` filter.
     pub fn draw_text(
         self,
         text: impl Into<String>,
@@ -72,6 +83,8 @@ impl<C> Output<C> {
             s.video.filters.push(format!("drawtext=fontfile={font}:textfile={text}:expansion=none:reload=0:fontsize={size}:x={x}:y={y}:fontcolor={color}"));
         })
     }
+    /// Renders the standalone subtitle file at `path`, such as an SRT file, into the video.
+    /// The file is staged privately. Needs an FFmpeg build with the `subtitles` filter.
     pub fn burn_subtitles(self, path: impl AsRef<Path>) -> Self {
         self.change(|s| {
             let res = resource_filter(s, Resource::Subtitle(path.as_ref().into()));
@@ -79,6 +92,8 @@ impl<C> Output<C> {
             s.video.filters.push(format!("subtitles=filename={res}"));
         })
     }
+    /// Applies the 3D color lookup table at `path`, such as a `.cube` file, with the `lut3d`
+    /// filter. The file is staged privately.
     pub fn lut3d(self, path: impl AsRef<Path>) -> Self {
         self.change(|s| {
             let res = resource_filter(s, Resource::File(path.as_ref().into()));

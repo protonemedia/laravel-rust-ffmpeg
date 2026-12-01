@@ -26,8 +26,13 @@ enum Source {
     Live(Url),
 }
 
+/// An input opened by an [`Ffmpeg`] engine: a local file, a URL, a camera, or a prepared
+/// download, image sequence or concat list. Clones keep a prepared input's private
+/// workspace alive until the last one is dropped.
 #[derive(Clone)]
 pub struct Media {
+    /// The engine that probes and processes this input. RTSP and live sources get a copy
+    /// with credential redaction turned on.
     pub engine: Ffmpeg,
     source: Source,
     origin: Option<(u64, String)>,
@@ -46,6 +51,8 @@ impl fmt::Debug for Media {
 }
 
 impl Ffmpeg {
+    /// Opens a trusted local file in place, including a local playlist next to its segments.
+    /// The file is read when the media is probed or processed.
     pub fn open(&self, path: impl AsRef<Path>) -> Media {
         Media::new(self.clone(), Source::File(path.as_ref().to_owned()))
     }
@@ -143,6 +150,9 @@ impl Ffmpeg {
         reject_manifest_content(target)
     }
 
+    /// Opens an RTSP camera over `tcp` or `udp`. `timeout`, at most 300 seconds, becomes
+    /// FFmpeg's socket timeout and caps the process timeout. The URL may contain credentials;
+    /// credential redaction is always on for this input.
     pub fn open_rtsp(&self, url: &str, transport: &str, timeout: Duration) -> Result<Media> {
         let url = parse_url(url, &["rtsp"], true)?;
         if !matches!(transport, "tcp" | "udp")
@@ -171,6 +181,9 @@ impl Ffmpeg {
         ))
     }
 
+    /// Opens a continuous HTTP(S) or RTSP stream, such as the source of a live HLS session,
+    /// with a 15-second network timeout and credential redaction always on. HTTP sources are
+    /// limited to the MPEG-TS, Matroska, WebM, MOV and FLV formats.
     pub fn live_source(&self, url: &str) -> Result<Media> {
         let url = parse_url(url, &["http", "https", "rtsp"], false)?;
         let mut engine = self.clone();
@@ -349,6 +362,8 @@ impl Media {
         self
     }
 
+    /// Returns the local path FFmpeg reads: the opened file, or the staged file or manifest
+    /// of a prepared input. Returns `None` for URL, RTSP and live sources.
     pub fn local_path(&self) -> Option<&Path> {
         match &self.source {
             Source::File(p) | Source::Prepared { path: p, .. } => Some(p),
@@ -356,10 +371,12 @@ impl Media {
         }
     }
 
+    /// Returns `true` for a camera opened with [`Ffmpeg::open_rtsp`].
     pub fn is_rtsp(&self) -> bool {
         matches!(self.source, Source::Rtsp { .. })
     }
 
+    /// Returns `true` when [`Media::with_input_options`] added options to this input.
     pub fn has_input_options(&self) -> bool {
         !self.options.is_empty()
     }
@@ -369,6 +386,9 @@ impl Media {
         self
     }
 
+    /// Returns a display name that hides URLs: the local file path, or a placeholder such as
+    /// `[url]`, `[RTSP camera]`, `[download]` or `[concat]`. Probe results use it as the
+    /// format's filename.
     pub fn label(&self) -> String {
         if let Some((_, label)) = &self.origin {
             return label.clone();
@@ -382,6 +402,9 @@ impl Media {
         }
     }
 
+    /// Returns a hash of the source, its input options and the FFprobe binary. Probe caches
+    /// and probed stream maps use it to recognize the same input. Do not persist it, since the
+    /// hash algorithm may change between Rust releases.
     pub fn identity(&self) -> u64 {
         let source = self
             .origin
@@ -395,6 +418,10 @@ impl Media {
         ))
     }
 
+    /// Adds options placed before this input's `-i`, such as `-hwaccel cuda` or `-probesize`.
+    /// Fails for options outside the input allowlist under
+    /// [`Config::restrict_options`](crate::Config::restrict_options), and always for
+    /// package-controlled flags.
     pub fn with_input_options(
         mut self,
         options: impl IntoIterator<Item = impl Into<String>>,
@@ -404,13 +431,20 @@ impl Media {
         Ok(self)
     }
 
+    /// Returns the FFmpeg arguments that open this input, ending with `-i` and its path or URL.
+    /// They include a protocol allowlist, transport options and the input options. Fails when
+    /// a local file is missing.
     pub fn input_args(&self) -> Result<Vec<String>> {
         self.args(false, None)
     }
+    /// Returns the FFprobe arguments for this input. Like [`Media::input_args`], but only
+    /// `-analyzeduration` and `-probesize` are kept from the input options.
     pub fn probe_args(&self) -> Result<Vec<String>> {
         self.args(true, None)
     }
 
+    /// Returns the arguments of [`Media::input_args`] with the path or URL replaced by
+    /// `[input:index]`, without checking that a local file exists.
     pub fn inspect_input_args(&self, index: usize) -> Result<Vec<String>> {
         self.args(false, Some(index))
     }

@@ -128,6 +128,8 @@ impl std::fmt::Debug for Composition {
     }
 }
 
+/// An export from one or more inputs. The [`Output`] setters configure the destination
+/// passed to [`Output::save`]; [`Output::output`] declares several destinations instead.
 pub type Export = Output<Composition>;
 
 impl Default for Output {
@@ -137,6 +139,7 @@ impl Default for Output {
 }
 
 impl Media {
+    /// Starts an export with this media as input 0.
     pub fn export(&self) -> Export {
         Output::with_state(Composition {
             inputs: vec![self.clone()],
@@ -177,40 +180,53 @@ impl<C> Output<C> {
         act(&mut self.settings);
         self
     }
+    /// Sets the video codec (`-c:v`), such as `libx264`, or `copy` to keep the input stream.
+    /// A codec other than `copy` makes the source's video stream required.
     pub fn video(self, codec: impl Into<String>) -> Self {
         self.change(|s| {
             s.require_video = true;
             s.video.params.insert("c".into(), codec.into());
         })
     }
+    /// Sets the audio codec (`-c:a`), such as `aac`, or `copy` to keep the input stream.
     pub fn audio(self, codec: impl Into<String>) -> Self {
         self.change(|s| {
             s.audio.params.insert("c".into(), codec.into());
         })
     }
+    /// Sets the target video bitrate (`-b:v`) in bits per second, or with a unit such as
+    /// `2500k`. Cannot be combined with [`Output::crf`].
     pub fn video_bitrate(self, value: impl ToString) -> Self {
         self.change(|s| {
             s.require_video = true;
             s.video.params.insert("b".into(), value.to_string());
         })
     }
+    /// Sets the target audio bitrate (`-b:a`) in bits per second, or with a unit such as `128k`.
     pub fn audio_bitrate(self, value: impl ToString) -> Self {
         self.change(|s| {
             s.audio.params.insert("b".into(), value.to_string());
         })
     }
+    /// Sets the video constant rate factor (`-crf:v`), where lower values mean higher quality.
+    /// Must be zero or more, and cannot be combined with a target bitrate.
     pub fn crf(self, value: f64) -> Self {
         self.change(|s| {
             s.require_video = true;
             s.video.params.insert("crf".into(), value.to_string());
         })
     }
+    /// Sets the video encoder preset (`-preset:v`), such as `medium`. Faster presets such as
+    /// `veryfast` usually produce larger files at the same quality.
     pub fn preset(self, value: impl Into<String>) -> Self {
         self.change(|s| {
             s.require_video = true;
             s.video.params.insert("preset".into(), value.into());
         })
     }
+    /// Sets a video encoder option for every video track, such as `pix_fmt` or `x264-params`,
+    /// passed as `-name:v`. A leading `-` is ignored. Only allowlisted options with valid
+    /// values are accepted.
     pub fn video_option(self, name: &str, value: impl ToString) -> Self {
         self.change(|s| {
             s.require_video = true;
@@ -219,6 +235,9 @@ impl<C> Output<C> {
                 .insert(name.trim_start_matches('-').into(), value.to_string());
         })
     }
+    /// Sets an audio encoder option for every audio track, such as `ac` or `sample_fmt`,
+    /// passed as `-name:a`. A leading `-` is ignored. Only allowlisted options with valid
+    /// values are accepted.
     pub fn audio_option(self, name: &str, value: impl ToString) -> Self {
         self.change(|s| {
             s.audio
@@ -226,6 +245,10 @@ impl<C> Output<C> {
                 .insert(name.trim_start_matches('-').into(), value.to_string());
         })
     }
+    /// Tags the video with color primaries, transfer characteristics, matrix and range, such
+    /// as `bt709` and `tv`, without converting the pixels. A transfer other than PQ
+    /// (`smpte2084`) or HLG (`arib-std-b67`) also removes HDR10 mastering-display and
+    /// content-light metadata.
     pub fn color(self, primaries: &str, transfer: &str, space: &str, range: &str) -> Self {
         let result = self
             .video_option("color_primaries", primaries)
@@ -263,6 +286,8 @@ impl<C> Output<C> {
             result.video_filter("sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL")
         }
     }
+    /// Overrides the shared video settings for one output video track, counted from zero
+    /// after mapping. Each track may be configured once.
     pub fn video_stream(self, index: usize, settings: Track) -> Self {
         self.change(|s| {
             s.require_video = true;
@@ -271,6 +296,8 @@ impl<C> Output<C> {
             }
         })
     }
+    /// Overrides the shared audio settings for one output audio track, counted from zero
+    /// after mapping. Each track may be configured once.
     pub fn audio_stream(self, index: usize, settings: Track) -> Self {
         self.change(|s| {
             if s.audio_tracks.insert(index, settings).is_some() {
@@ -278,30 +305,45 @@ impl<C> Output<C> {
             }
         })
     }
+    /// Leaves the video stream out of the default stream selection. Cannot be combined
+    /// with explicit maps.
     pub fn without_video(self) -> Self {
         self.change(|s| s.omit_video = true)
     }
+    /// Leaves the audio stream out of the default stream selection. Cannot be combined
+    /// with explicit maps.
     pub fn without_audio(self) -> Self {
         self.change(|s| s.omit_audio = true)
     }
+    /// Adds an FFmpeg stream map (`-map`), such as `0:a:1` or a graph label like `[full]`,
+    /// replacing the default selection. A trailing `?` makes the map optional, and a leading
+    /// `-` removes streams selected by earlier maps.
     pub fn map(self, spec: impl Into<String>) -> Self {
         self.change(|s| s.maps.push(Map::Spec(spec.into())))
     }
+    /// Maps a stream returned by probing one of the export's inputs. Pass `input` to choose
+    /// between inputs opened from the same source, since the stream must identify exactly one input.
     pub fn map_stream(self, stream: &crate::Stream, input: Option<usize>, optional: bool) -> Self {
         self.change(|s| s.maps.push(Map::Probed(stream.clone(), input, optional)))
     }
+    /// Maps audio track `track` of input `input`, both counted from zero. An optional map is
+    /// skipped when the track does not exist.
     pub fn map_audio(self, input: usize, track: usize, optional: bool) -> Self {
         self.map(format!(
             "{input}:a:{track}{}",
             if optional { "?" } else { "" }
         ))
     }
+    /// Maps video track `track` of input `input`, both counted from zero. An optional map is
+    /// skipped when the track does not exist.
     pub fn map_video(self, input: usize, track: usize, optional: bool) -> Self {
         self.map(format!(
             "{input}:v:{track}{}",
             if optional { "?" } else { "" }
         ))
     }
+    /// Maps every audio track of input `input` whose language tag matches `language`, such
+    /// as `eng`. An optional map is skipped when no track matches.
     pub fn map_language(self, input: usize, language: &str, optional: bool) -> Self {
         if !options::matches(r"^[a-zA-Z][a-zA-Z0-9_-]*$", language) {
             return self.change(|s| s.error("Invalid language selector"));
@@ -311,12 +353,18 @@ impl<C> Output<C> {
             if optional { "?" } else { "" }
         ))
     }
+    /// Keeps `duration` seconds starting at `start` seconds, with accurate seeking. `None`
+    /// keeps the rest of the input. A clipped output omits chapters unless
+    /// [`Output::chapters_from`] selects them.
     pub fn clip(self, start: f64, duration: Option<f64>) -> Self {
         self.clip_with_seek(start, duration, Seek::Accurate)
     }
+    /// Keeps the range from `start` to `end` seconds, with accurate seeking.
     pub fn clip_to(self, start: f64, end: f64) -> Self {
         self.clip(start, Some(end - start))
     }
+    /// Clips like [`Output::clip`] with the given [`Seek`] mode. [`Seek::Keyframe`] needs a
+    /// single input and output and no complex filter graph.
     pub fn clip_with_seek(self, start: f64, duration: Option<f64>, seek: Seek) -> Self {
         self.change(|s| {
             if !start.is_finite()
@@ -328,12 +376,16 @@ impl<C> Output<C> {
             s.clip = Some((start, duration, seek));
         })
     }
+    /// Appends a trusted FFmpeg filter expression, such as `hqdn3d`, to the video chain
+    /// (`-filter:v`). Filters run in the order added and make the video stream required.
     pub fn video_filter(self, expr: impl Into<String>) -> Self {
         self.change(|s| {
             s.require_video = true;
             s.video.filters.push(expr.into());
         })
     }
+    /// Appends a trusted FFmpeg filter expression, such as `highpass=f=200`, to the audio
+    /// chain (`-filter:a`). Filters run in the order added.
     pub fn audio_filter(self, expr: impl Into<String>) -> Self {
         self.change(|s| s.audio.filters.push(expr.into()))
     }
@@ -345,6 +397,9 @@ impl<C> Output<C> {
     pub fn height(self, height: u32) -> Self {
         self.resize(None, Some(height))
     }
+    /// Scales to `w` by `h` pixels with square pixels. With one dimension, the other is computed
+    /// to keep the display aspect ratio; with both, the picture is stretched. Dimensions must
+    /// be positive and even.
     pub fn resize(self, w: Option<u32>, h: Option<u32>) -> Self {
         if w.is_none() && h.is_none() || !even(w.unwrap_or(2), h.unwrap_or(2)) {
             return self.change(|s| s.error("Resize needs positive even dimensions"));
@@ -355,9 +410,13 @@ impl<C> Output<C> {
             h.map_or(-2, i64::from)
         ))
     }
+    /// Fits the whole picture inside `w` by `h` pixels and fills the remaining space with
+    /// `color`, such as `black` or `#RRGGBB`. Dimensions must be positive and even.
     pub fn contain(self, w: u32, h: u32, color: &str) -> Self {
         self.canvas(w, h, Some(color))
     }
+    /// Fills `w` by `h` pixels by scaling the picture and cropping the centered overflow.
+    /// Dimensions must be positive and even.
     pub fn cover(self, w: u32, h: u32) -> Self {
         self.canvas(w, h, None)
     }
@@ -377,6 +436,8 @@ impl<C> Output<C> {
         };
         self.video_filter(format!("scale=w={w}:h={h}:force_original_aspect_ratio={mode}:force_divisible_by=2:reset_sar=1,{finish}"))
     }
+    /// Crops to `w` by `h` pixels at offset `x`, `y`, centering on an axis whose offset is
+    /// `None`. Dimensions must be positive and even.
     pub fn crop(self, w: u32, h: u32, x: Option<u32>, y: Option<u32>) -> Self {
         if !even(w, h) {
             return self.change(|s| s.error("Crop needs positive even dimensions"));
@@ -387,6 +448,8 @@ impl<C> Output<C> {
             offset(y, "(ih-oh)/2")
         ))
     }
+    /// Places the picture on a `w` by `h` canvas filled with `color`, at offset `x`, `y` or
+    /// centered on an axis whose offset is `None`. Dimensions must be positive and even.
     pub fn pad(self, w: u32, h: u32, x: Option<u32>, y: Option<u32>, color: &str) -> Self {
         if !even(w, h) || !valid_color(color) {
             return self.change(|s| s.error("Invalid padding size or color"));
@@ -397,6 +460,8 @@ impl<C> Output<C> {
             offset(y, "(oh-ih)/2")
         ))
     }
+    /// Rotates the video clockwise by 90, 180 or 270 degrees, or by the negative equivalents.
+    /// Other angles are rejected. Runs after FFmpeg applies the input's rotation metadata.
     pub fn rotate(self, degrees: i32) -> Self {
         match degrees {
             90 | -270 => self.video_filter("transpose=clock"),
@@ -405,15 +470,21 @@ impl<C> Output<C> {
             _ => self.change(|s| s.error("Rotation must be a quarter, half or three-quarter turn")),
         }
     }
+    /// Mirrors the video left to right (`hflip`).
     pub fn flip_horizontally(self) -> Self {
         self.video_filter("hflip")
     }
+    /// Flips the video upside down (`vflip`).
     pub fn flip_vertically(self) -> Self {
         self.video_filter("vflip")
     }
+    /// Removes the color from the video (`hue=s=0`).
     pub fn grayscale(self) -> Self {
         self.video_filter("hue=s=0")
     }
+    /// Deinterlaces with `bwdif`. `mode` is `frame` for one frame per frame or `field` for one
+    /// frame per field, `parity` is `auto`, `tff` or `bff`, and `only_interlaced` limits
+    /// processing to frames marked as interlaced.
     pub fn deinterlace(self, mode: &str, parity: &str, only_interlaced: bool) -> Self {
         if !matches!(mode, "frame" | "field") || !matches!(parity, "auto" | "tff" | "bff") {
             return self.change(|s| s.error("Unsupported deinterlace mode or parity"));
@@ -423,6 +494,8 @@ impl<C> Output<C> {
             if only_interlaced { "interlaced" } else { "all" }
         ))
     }
+    /// Converts to a constant frame rate, such as `30` or `30000/1001`, by dropping or
+    /// duplicating frames (`fps`). Playback speed is preserved.
     pub fn frame_rate(self, rate: impl ToString) -> Self {
         let rate = rate.to_string();
         let parts: Vec<_> = rate.split('/').collect();
@@ -435,12 +508,15 @@ impl<C> Output<C> {
         }
         self.video_filter(format!("fps=fps={rate}"))
     }
+    /// Multiplies the audio volume by a linear factor, where `0.0` mutes and `1.0` keeps the
+    /// level. Negative values are rejected.
     pub fn volume(self, multiplier: f64) -> Self {
         if !multiplier.is_finite() || multiplier < 0. {
             return self.change(|s| s.error("Volume must be nonnegative"));
         }
         self.audio_filter(format!("volume={multiplier}"))
     }
+    /// Delays every audio channel by `seconds`, inserting silence at the start (`adelay`).
     pub fn delay_audio(self, seconds: f64) -> Self {
         let ms = seconds * 1000.;
         if !ms.is_finite() || ms < 0. {
@@ -448,9 +524,13 @@ impl<C> Output<C> {
         }
         self.audio_filter(format!("adelay=delays={ms}:all=1"))
     }
+    /// Fades in over `duration` seconds starting at `start` seconds. The `video` and `audio`
+    /// flags select the streams to fade; at least one must be set.
     pub fn fade_in(self, duration: f64, start: f64, video: bool, audio: bool) -> Self {
         self.fade("in", duration, start, video, audio)
     }
+    /// Fades out over `duration` seconds starting at `start` seconds. The `video` and `audio`
+    /// flags select the streams to fade; at least one must be set.
     pub fn fade_out(self, duration: f64, start: f64, video: bool, audio: bool) -> Self {
         self.fade("out", duration, start, video, audio)
     }
@@ -474,6 +554,9 @@ impl<C> Output<C> {
             }
         })
     }
+    /// Adds output options, such as `-movflags +faststart` or `-c:s copy`. With
+    /// [`Config::restrict_options`](crate::Config::restrict_options), only allowlisted options
+    /// are accepted; package-controlled flags such as `-map` are always rejected.
     pub fn output_options<I, S>(self, tokens: I) -> Self
     where
         I: IntoIterator<Item = S>,
@@ -481,6 +564,8 @@ impl<C> Output<C> {
     {
         self.change(|s| s.options.extend(tokens.into_iter().map(Into::into)))
     }
+    /// Drops the source's global metadata (`-map_metadata -1`). Pass `true` to drop the
+    /// chapters as well.
     pub fn without_metadata(self, chapters: bool) -> Self {
         self.change(|s| {
             s.explicit_metadata = true;
@@ -490,18 +575,25 @@ impl<C> Output<C> {
             }
         })
     }
+    /// Copies global metadata from input `input`, or none with `None` (`-map_metadata`).
+    /// Defaults to input 0.
     pub fn metadata_from(self, input: Option<usize>) -> Self {
         self.change(|s| {
             s.explicit_metadata = true;
             s.metadata_from = input;
         })
     }
+    /// Copies chapters from input `input`, or none with `None` (`-map_chapters`). By default,
+    /// chapters come from input 0 unless the output is clipped.
     pub fn chapters_from(self, input: Option<usize>) -> Self {
         self.change(|s| s.chapters_from = Some(input))
     }
+    /// Sets a global metadata tag, such as `title` (`-metadata key=value`).
     pub fn metadata(self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.change(|s| s.tags.push((None, key.into(), value.into())))
     }
+    /// Sets a metadata tag on the output streams matching `selector`, such as `a:0`
+    /// (`-metadata:s:a:0`). Selectors address the output stream order.
     pub fn stream_metadata(
         self,
         selector: impl Into<String>,
@@ -513,6 +605,8 @@ impl<C> Output<C> {
                 .push((Some(selector.into()), key.into(), value.into()))
         })
     }
+    /// Sets the disposition of the output streams matching `selector`, such as `a:0`. Join
+    /// flags with `+`, as in `default+comment`; an empty string or `0` clears them.
     pub fn disposition(self, selector: impl Into<String>, flags: impl Into<String>) -> Self {
         self.change(|s| s.dispositions.push((selector.into(), flags.into())))
     }
@@ -542,6 +636,8 @@ impl Export {
         self.state.idle_timeout = Some(duration);
         self
     }
+    /// Calls `observer` with the phase changes and FFmpeg progress of this export, including
+    /// both passes of two-pass encoding. Replaces an observer set on the source's engine.
     pub fn on_progress(
         mut self,
         observer: impl Fn(&crate::Progress) + Send + Sync + 'static,
@@ -550,23 +646,34 @@ impl Export {
         media.engine = media.engine.clone().on_progress(observer);
         self
     }
+    /// Stops the export with [`Error::Cancelled`] once `predicate` returns `true`. Replaces an
+    /// earlier predicate set on this export; checks registered on the engine still apply.
     pub fn cancel_when(mut self, predicate: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.state.cancellation = Some(Arc::new(predicate));
         self
     }
+    /// Adds another input. Inputs are numbered from zero in insertion order, with the source
+    /// media as input 0.
     pub fn input(mut self, media: Media) -> Self {
         self.state.inputs.push(media);
         self
     }
+    /// Adds another input and returns its index for stream maps and graph labels.
     pub fn add_input(&mut self, media: Media) -> usize {
         let index = self.state.inputs.len();
         self.state.inputs.push(media);
         index
     }
+    /// Appends a chain to the `-filter_complex` graph; repeated calls are joined with `;`.
+    /// Outputs must then map their streams explicitly, and each graph label needs one
+    /// producer and one consumer.
     pub fn filter_complex(mut self, expr: impl Into<String>) -> Self {
         self.state.graph.push(expr.into());
         self
     }
+    /// Adds global FFmpeg options placed before the inputs, such as `-filter_threads` or
+    /// `-init_hw_device`. With [`Config::restrict_options`](crate::Config::restrict_options),
+    /// only allowlisted global options are accepted.
     pub fn global_options<I, S>(mut self, tokens: I) -> Self
     where
         I: IntoIterator<Item = S>,
@@ -575,6 +682,8 @@ impl Export {
         self.state.global.extend(tokens.into_iter().map(Into::into));
         self
     }
+    /// Declares a local output at `path`, configured by `config` on a fresh [`Output`]. Run
+    /// the declared outputs together with [`Output::save_outputs`].
     pub fn output(self, path: impl AsRef<Path>, config: impl FnOnce(Output) -> Output) -> Self {
         self.with_output(path, config(Output::default()))
     }
@@ -586,11 +695,15 @@ impl Export {
             .push((path.as_ref().to_owned(), settings));
         self
     }
+    /// Adds `image`, a PNG, JPEG or GIF, as an input and overlays it on the video of each
+    /// output after the output's video filters. The video must be encoded, not copied.
     pub fn watermark(mut self, image: Media, mark: Watermark) -> Self {
         let index = self.add_input(image);
         self.state.watermarks.push((index, mark));
         self
     }
+    /// Attaches a PNG or JPEG as cover art to a single MP4, M4A or MP3 output while copying
+    /// the source's streams unchanged. Only one cover image may be attached.
     pub fn cover_art(mut self, image: Media) -> Self {
         let i = self.add_input(image);
         if self.state.cover.replace(i).is_some() {
@@ -598,6 +711,8 @@ impl Export {
         }
         self
     }
+    /// Encodes each output in two passes with private encoder statistics. Each output needs a
+    /// video encoder and a target bitrate, without per-track video overrides.
     pub fn two_pass(mut self) -> Self {
         self.state.two_pass = true;
         self

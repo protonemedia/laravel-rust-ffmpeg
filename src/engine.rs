@@ -8,63 +8,118 @@ use std::sync::{Arc, LazyLock, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// The result type of this crate's operations, with [`Error`] as the error.
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Errors returned by media operations, from validation through publication.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    /// Returned when the package rejects a setting, option, path or input, or when an
+    /// encoded output fails validation. The message describes the problem.
     #[error("{0}")]
     Invalid(String),
+    /// Returned for filesystem and process I/O failures, including a binary that cannot be launched.
     #[error(transparent)]
     Io(#[from] io::Error),
+    /// Returned when JSON cannot be parsed or written, such as FFprobe output or a stored inventory.
     #[error("Invalid media JSON: {0}")]
     Json(#[from] serde_json::Error),
+    /// Returned when FFmpeg or FFprobe exits with a nonzero status.
     #[error("{tool} failed ({code:?}): {diagnostics}")]
     Process {
+        /// File name of the binary that failed, such as `ffmpeg`.
         tool: String,
+        /// Exit status code, or `None` when the platform reports none.
         code: Option<i32>,
+        /// The last 64 KiB of the process's standard error, redacted when
+        /// [`Config::redact_credentials`] is enabled.
         diagnostics: String,
     },
+    /// Returned when a time limit expires. The field names the limit, such as `process`,
+    /// `idle` or `operation`.
     #[error("The media operation exceeded its {0} timeout")]
     Timeout(&'static str),
+    /// Returned on Unix when a signal terminates FFmpeg or FFprobe.
     #[error("{tool} was interrupted by signal {signal}")]
-    Interrupted { tool: String, signal: i32 },
+    Interrupted {
+        /// File name of the binary that was terminated, such as `ffmpeg`.
+        tool: String,
+        /// Number of the signal that terminated the process, such as `9` for `SIGKILL`.
+        signal: i32,
+    },
+    /// Returned when a cancellation check, such as [`Ffmpeg::cancel_when`], requests a stop.
     #[error("The media operation was cancelled")]
     Cancelled,
+    /// Returned when publishing an output fails after earlier outputs reached their destinations.
     #[error("Publication failed after writing {published:?}: {source}")]
     Publication {
+        /// Destinations written before the failure. These files remain in place.
         published: Vec<PathBuf>,
+        /// The error that stopped publication.
         #[source]
         source: Box<Error>,
     },
+    /// Returned when FFmpeg writes a malformed `-progress` record, such as an unknown
+    /// terminator or a record line longer than 8192 bytes.
     #[error("Invalid FFmpeg progress record during {phase}: {reason}")]
     Progress {
+        /// Phase of the pass that produced the record.
         phase: ProgressPhase,
+        /// Short description of what was wrong with the record.
         reason: &'static str,
     },
+    /// Returned when a process writes more than [`Config::max_output_bytes`] to standard
+    /// output. The field holds that limit in bytes.
     #[error("Process output exceeded the configured limit of {0} bytes")]
     OutputLimit(usize),
+    /// Returned when a binary does not report release 9.0 or later, or when FFmpeg and
+    /// FFprobe report different releases.
     #[error("Binary version check failed: {0}")]
     Version(String),
 }
 
 impl Error {
+    /// Creates an [`Error::Invalid`] with this message.
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::Invalid(message.into())
     }
 }
 
+/// Binary paths, process limits and safety settings for an [`Ffmpeg`] engine.
+/// [`Config::default`] reads several of them from environment variables.
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// Path or command name of the FFmpeg binary. Defaults to `FFMPEG_BINARIES`, or
+    /// `ffmpeg` looked up on the `PATH`.
     pub ffmpeg: PathBuf,
+    /// Path or command name of the FFprobe binary. Defaults to `FFPROBE_BINARIES`, or
+    /// `ffprobe` looked up on the `PATH`.
     pub ffprobe: PathBuf,
+    /// Thread count passed to FFmpeg's `-threads` option for each run and output, unless the
+    /// output options set `-threads`. `None` lets FFmpeg choose. Defaults to 12.
     pub threads: Option<u32>,
+    /// Checks before running a binary that FFmpeg and FFprobe report the same release,
+    /// 9.0 or later. Defaults to `true`; `FFMPEG_VERIFY_VERSION=false` turns it off.
     pub verify_version: bool,
+    /// Limits caller-supplied input, output and global options to the package's allowlists.
+    /// Defaults to `true`. Package-controlled flags such as `-i` and `-map` stay reserved either way.
     pub restrict_options: bool,
+    /// Replaces HTTP(S) and RTSP URLs with `[url]` and removes URL credentials and sensitive
+    /// query values from diagnostics and process summaries. Defaults to `true`;
+    /// `FFMPEG_REDACT_CREDENTIALS` set to `0`, `false` or `off` turns it off.
     pub redact_credentials: bool,
+    /// Maximum run time of each FFmpeg or FFprobe process; `None` disables it. Defaults to
+    /// one hour. HTTP downloads use it as well, capped at 60 seconds.
     pub timeout: Option<Duration>,
+    /// Stops a process that writes nothing to stdout or stderr for this long; `None`
+    /// disables it. Defaults to `None`. When set, FFmpeg also writes `-progress` records.
     pub idle_timeout: Option<Duration>,
+    /// Directory in which private workspaces are created. Defaults to
+    /// `FFMPEG_TEMPORARY_FILES_ROOT`, or the system temporary directory.
     pub temporary_files_root: PathBuf,
+    /// Maximum number of bytes captured from one process's standard output; more fails with
+    /// [`Error::OutputLimit`]. Defaults to 16 MiB.
     pub max_output_bytes: usize,
 }
 
@@ -99,12 +154,18 @@ impl Default for Config {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProgressPhase {
+    /// Preparing the private workspace and staged inputs.
     Staging,
+    /// Reading the inputs' streams with FFprobe before encoding.
     Probing,
+    /// Running an FFmpeg measurement pass, such as loudness or volume analysis.
     Analysis,
+    /// Running an FFmpeg encoding pass. This is the default phase.
     #[default]
     Encoding,
+    /// Checking the encoded files before publication.
     Validation,
+    /// Copying the validated files to their destinations.
     Publication,
 }
 
@@ -121,21 +182,33 @@ impl fmt::Display for ProgressPhase {
     }
 }
 
+/// One update for a progress observer. A phase change arrives as a record with only
+/// the phase and pass set. FFmpeg records arrive at most every 100 ms, apart from the
+/// end-of-pass record.
 #[derive(Clone, Debug)]
 pub struct Progress {
+    /// The stage this update belongs to.
     pub phase: ProgressPhase,
+    /// Number of frames FFmpeg has output in this pass, when reported.
     pub frame: Option<u64>,
     /// Furthest observed output timestamp in the current pass, or zero before the first timestamp.
     pub time: Duration,
     /// Elapsed media time for this record. Phase transitions and unknown timestamps have no elapsed time.
     pub elapsed_seconds: Option<f64>,
+    /// Completion of the current pass from 0 to 100, known only when the input duration
+    /// could be estimated.
     pub percentage: Option<f64>,
+    /// Estimated seconds left in the current pass, from the remaining media time and the speed.
     pub remaining_seconds: Option<f64>,
+    /// Frames per second the encoder is processing, as reported by FFmpeg.
     pub fps: Option<f64>,
+    /// Processing speed as a multiple of real time, such as `2.0` for twice real time.
     pub speed: Option<f64>,
     /// True for FFmpeg's end-of-pass record. Validation and publication may still follow.
     pub finished: bool,
+    /// Number of the current pass, starting at 1.
     pub pass: usize,
+    /// Number of passes in this run: 2 for two-pass encoding, otherwise 1.
     pub total_passes: usize,
 }
 
@@ -157,6 +230,7 @@ impl Default for Progress {
     }
 }
 impl Progress {
+    /// Returns `true` when this update belongs to [`ProgressPhase::Encoding`].
     pub fn is_encoding(&self) -> bool {
         self.phase == ProgressPhase::Encoding
     }
@@ -191,16 +265,26 @@ impl ProgressPass {
 /// Diagnostic record for one completed child process, including unsuccessful exits.
 #[derive(Clone, Debug)]
 pub struct ProcessSummary {
+    /// The binary's file name followed by its arguments, with URLs redacted when
+    /// [`Config::redact_credentials`] is enabled.
     pub command: Vec<String>,
+    /// Wall-clock time from launch to exit.
     pub elapsed: Duration,
+    /// Exit status code, or `None` when a signal terminated the process.
     pub exit_code: Option<i32>,
+    /// The last 64 KiB of standard error, redacted like [`Error::Process`] diagnostics.
     pub diagnostics: String,
 }
 
+/// Captured output of a successful FFmpeg or FFprobe run.
 #[derive(Debug)]
 pub struct ProcessOutput {
+    /// Wall-clock time from launch to exit.
     pub elapsed: Duration,
+    /// Everything the process wrote to standard output, at most [`Config::max_output_bytes`].
     pub stdout: Vec<u8>,
+    /// The last 64 KiB of standard error, decoded lossily as UTF-8 and redacted when
+    /// [`Config::redact_credentials`] is enabled. FFmpeg writes its measurements here.
     pub stderr: String,
 }
 
@@ -213,8 +297,12 @@ type Observer = dyn Fn(&Progress) + Send + Sync;
 type ProcessListener = dyn Fn(&ProcessSummary) + Send + Sync;
 type Cancel = dyn Fn() -> bool + Send + Sync;
 
+/// Runs the FFmpeg and FFprobe binaries and opens media for processing. Builder methods
+/// such as [`Ffmpeg::on_progress`] return a configured copy; clones share the cached
+/// version check.
 #[derive(Clone)]
 pub struct Ffmpeg {
+    /// Binary paths and limits used by every process this engine starts.
     pub config: Config,
     versions: Arc<Mutex<Option<VersionCache>>>,
     progress: Option<Arc<Observer>>,
@@ -238,6 +326,8 @@ impl Default for Ffmpeg {
 }
 
 impl Ffmpeg {
+    /// Creates an engine with this configuration and no progress observer, process
+    /// listener, cancellation check or deadline.
     pub fn new(config: Config) -> Self {
         Self {
             config,
@@ -249,6 +339,9 @@ impl Ffmpeg {
         }
     }
 
+    /// Calls `callback` with the phase changes and FFmpeg progress of every operation on this
+    /// engine, replacing an earlier observer. With an observer, FFmpeg runs with
+    /// `-progress pipe:2` and exports probe local inputs to estimate a percentage.
     #[must_use]
     pub fn on_progress(mut self, callback: impl Fn(&Progress) + Send + Sync + 'static) -> Self {
         self.progress = Some(Arc::new(callback));
@@ -330,6 +423,9 @@ impl Ffmpeg {
         (result, entries)
     }
 
+    /// Adds a cancellation check, polled between steps and while a process runs. Once it returns
+    /// `true`, the running process is killed and the operation fails with [`Error::Cancelled`].
+    /// Earlier checks stay active.
     #[must_use]
     pub fn cancel_when(mut self, callback: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         let earlier = self.cancel.take();
@@ -367,6 +463,9 @@ impl Ffmpeg {
         Ok(())
     }
 
+    /// Returns the `-version` output of FFmpeg and FFprobe, in that order. The output is
+    /// cached per pair of binary paths. With [`Config::verify_version`], fails with
+    /// [`Error::Version`] unless both report the same release, 9.0 or later.
     pub fn versions(&self) -> Result<(String, String)> {
         let bins = (self.config.ffmpeg.clone(), self.config.ffprobe.clone());
         let cached = self
@@ -410,11 +509,14 @@ impl Ffmpeg {
         Ok(())
     }
 
+    /// Runs FFmpeg with exactly these arguments for an informational query, such as
+    /// `-encoders`. Unlike [`Ffmpeg::run`], it adds no default flags, threads or progress.
     pub fn ffmpeg_info(&self, args: &[String]) -> Result<ProcessOutput> {
         self.verify()?;
         self.execute(&self.config.ffmpeg, args, None, || Ok(()))
     }
 
+    /// Runs FFprobe with exactly these arguments and returns its raw output.
     pub fn run_probe(&self, args: &[String]) -> Result<ProcessOutput> {
         self.verify()?;
         self.execute(&self.config.ffprobe, args, None, || Ok(()))
@@ -425,6 +527,8 @@ impl Ffmpeg {
         self.run_monitored(args, || Ok(()))
     }
 
+    /// Runs FFmpeg like [`Ffmpeg::run`] and calls `tick` about every 100 ms while it runs.
+    /// An error from `tick` stops the process and is returned.
     pub fn run_monitored(
         &self,
         args: &[String],
@@ -506,6 +610,8 @@ impl Ffmpeg {
         )
     }
 
+    /// Replaces every HTTP(S) and RTSP(S) URL in `text` with `[url]` when
+    /// [`Config::redact_credentials`] is enabled. Otherwise returns the text unchanged.
     pub fn redact(&self, text: &str) -> String {
         if !self.config.redact_credentials {
             return text.into();
@@ -515,6 +621,7 @@ impl Ffmpeg {
         URL.replace_all(text, "[url]").into_owned()
     }
 
+    /// Applies [`Ffmpeg::redact`] to each argument.
     pub fn redact_args(&self, args: &[String]) -> Vec<String> {
         args.iter().map(|arg| self.redact(arg)).collect()
     }

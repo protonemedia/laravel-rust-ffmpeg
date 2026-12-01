@@ -6,11 +6,17 @@ use std::time::Duration;
 /// The interval requested from the demuxer. Seeking can start at a nearby keyframe.
 #[derive(Clone, Debug, Serialize)]
 pub struct QueryBounds {
+    /// Requested read position in seconds from the start of the input.
     pub start: f64,
+    /// Length of the read interval in seconds. `None` when the query reads a packet count.
     pub duration: Option<f64>,
+    /// Number of packets to read from `start`. `None` when the query reads a time interval.
     pub packets: Option<u32>,
+    /// The `-read_intervals` value passed to FFprobe, such as `12%+5` or `2%+#100`.
     pub interval: String,
+    /// Largest accepted FFprobe JSON output in bytes.
     pub output_bytes: usize,
+    /// Time budget for the whole query in seconds, including version and protocol checks.
     pub timeout: f64,
 }
 
@@ -84,6 +90,8 @@ impl ProbeQuery {
         }
     }
 
+    /// Limits streams, packets and frames to FFprobe's `-select_streams` specifier: an absolute
+    /// index, or `v`, `V`, `a`, `s`, `d` or `t` with an optional `:N` ordinal, such as `v:0`.
     #[must_use]
     pub fn select_streams(mut self, selector: impl Into<String>) -> Self {
         self.selector = Some(selector.into());
@@ -112,36 +120,44 @@ impl ProbeQuery {
         self
     }
 
+    /// Adds demuxed packets to the result with `-show_packets`. Replaces a frame or keyframe mode.
     #[must_use]
     pub fn packets(mut self) -> Self {
         self.mode = Mode::Packets;
         self
     }
 
+    /// Adds decoded frames to the result with `-show_frames`. Replaces a packet or keyframe mode.
     #[must_use]
     pub fn frames(mut self) -> Self {
         self.mode = Mode::Frames;
         self
     }
 
+    /// Adds only decoded keyframes to the result, using `-show_frames` with `-skip_frame nokey`.
+    /// Replaces a packet or frame mode.
     #[must_use]
     pub fn keyframes(mut self) -> Self {
         self.mode = Mode::Keyframes;
         self
     }
 
+    /// Passes `-count_frames`, so FFprobe reports `nb_read_frames` for each stream.
     #[must_use]
     pub fn count_frames(mut self) -> Self {
         self.count_frames = true;
         self
     }
 
+    /// Passes `-count_packets`, so FFprobe reports `nb_read_packets` for each stream.
     #[must_use]
     pub fn count_packets(mut self) -> Self {
         self.count_packets = true;
         self
     }
 
+    /// Reads `duration` seconds starting near `start` seconds. [`ProbeQuery::get`] accepts a
+    /// start up to 315,360,000 seconds and a duration from 1 microsecond to 300 seconds.
     #[must_use]
     pub fn read_interval(mut self, start: f64, duration: f64) -> Self {
         self.start = start;
@@ -149,6 +165,7 @@ impl ProbeQuery {
         self
     }
 
+    /// Reads `count` packets from the start of the input, between 1 and 100,000.
     #[must_use]
     pub fn read_packets(self, count: u32) -> Self {
         self.read_packets_from(count, 0.0)
@@ -162,6 +179,8 @@ impl ProbeQuery {
         self
     }
 
+    /// Caps FFprobe's JSON output (1 byte to 16 MiB, default 4 MiB) and the query's total run
+    /// time (above zero up to 120 seconds, default 30). The engine's own limits still apply.
     #[must_use]
     pub fn limits(mut self, output_bytes: usize, timeout_seconds: f64) -> Self {
         self.output_bytes = output_bytes;

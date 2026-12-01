@@ -5,7 +5,9 @@ use crate::transforms::{Loudness, LoudnessResult, Peaks, Storyboard, WaveformPea
 use ::laravel::Result;
 use std::path::Path;
 
+/// Loudness measurements with the disk receipt, returned by [`MediaService::normalize_loudness`].
 pub type DiskLoudnessResult = LoudnessResult<DiskExportResult>;
+/// Decoded peaks with the disk receipt, returned by [`MediaService::waveform_peaks`].
 pub type DiskWaveformPeaksResult = WaveformPeaksResult<DiskExportResult>;
 
 pub(super) enum Layout {

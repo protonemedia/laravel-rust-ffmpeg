@@ -96,6 +96,9 @@ impl Export {
             .then_some(Path::new("inspection.mp4"));
         self.inspect_for(path)
     }
+    /// Returns the redacted FFmpeg arguments for saving to `path`, or for the declared outputs
+    /// with `None`, without accessing files. Inputs appear as `[input:N]` and outputs as
+    /// `[output:N]`.
     pub fn inspect_for(&self, path: Option<&Path>) -> Result<Vec<String>> {
         let outputs = self.destinations(path)?;
         self.describe(&outputs)
@@ -115,9 +118,14 @@ impl Export {
         let command = self.compile(outputs, &inputs, &output_paths, &mut res, None, None)?;
         Ok(self.engine().redact_args(&command))
     }
+    /// Encodes to a private workspace, validates the result and publishes it to the local
+    /// file `path`. Fails when outputs were declared with [`Output::output`].
     pub fn save(&self, path: impl AsRef<Path>) -> Result<ExportResult> {
         self.execute(Some(path.as_ref()))
     }
+    /// Encodes every output declared with [`Output::output`] or [`Output::with_output`]
+    /// together, validates them, then publishes them in order. A failure after the first
+    /// publication returns [`Error::Publication`].
     pub fn save_outputs(&self) -> Result<ExportResult> {
         self.execute(None)
     }

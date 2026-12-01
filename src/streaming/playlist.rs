@@ -7,34 +7,56 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
+/// Role of a file referenced from an HLS playlist.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ResourceKind {
+    /// A master or media playlist, referenced after `EXT-X-STREAM-INF` or by an
+    /// `EXT-X-MEDIA` URI.
     Playlist,
+    /// A media segment listed after `EXTINF`.
     Segment,
+    /// An fMP4 initialization file from `EXT-X-MAP`.
     Initialization,
+    /// An AES-128 key file from `EXT-X-KEY`.
     Key,
 }
 
+/// A file in a presentation's inventory.
 #[derive(Clone, Debug)]
 pub struct MediaResource {
+    /// Path relative to the presentation root.
     pub id: String,
+    /// Role of the file in the presentation.
     pub kind: ResourceKind,
 }
 
+/// Body of a [`PlaybackResponse`].
 #[derive(Debug)]
 pub enum PlaybackBody {
+    /// A rendered playlist with rewritten resource URLs.
     Playlist(String),
+    /// A file reader limited to the requested byte range.
     Stream(std::io::Take<File>),
+    /// No body, for 403, 404 and 416 responses.
     Empty,
 }
 
+/// An HTTP response produced by [`Presentation::serve`].
 #[derive(Debug)]
 pub struct PlaybackResponse {
+    /// HTTP status: 200, 206 for a byte range, 403 when authorization fails, 404 for a
+    /// resource outside the inventory and 416 for an unsatisfiable range.
     pub status: u16,
+    /// `application/vnd.apple.mpegurl` for playlists, or `video/mp2t`, `video/mp4`,
+    /// `text/vtt` or `application/octet-stream` by file extension.
     pub content_type: &'static str,
+    /// Always `private, no-store`.
     pub cache_control: &'static str,
+    /// Body length in bytes.
     pub content_length: u64,
+    /// `Content-Range` value for a 206 or 416 response, such as `bytes 0-99/1000` or `bytes */1000`.
     pub content_range: Option<String>,
+    /// The response body.
     pub body: PlaybackBody,
 }
 
@@ -51,6 +73,9 @@ impl PlaybackResponse {
     }
 }
 
+/// The inventory of an HLS presentation: its entry playlist and every playlist, segment,
+/// initialization file and key it reaches below one storage root. Reads and serves only
+/// files in that inventory.
 #[derive(Clone, Debug)]
 pub struct Presentation {
     owns_entry: bool,
@@ -398,10 +423,12 @@ impl Presentation {
         })
     }
 
+    /// Path of the entry playlist relative to the storage root.
     pub fn entry(&self) -> &str {
         &self.entry
     }
 
+    /// Every file in the inventory, including the entry playlist, sorted by path.
     pub fn files(&self) -> impl Iterator<Item = MediaResource> + '_ {
         self.files.iter().map(|(id, kind)| MediaResource {
             id: id.clone(),
@@ -520,6 +547,8 @@ impl Presentation {
         Ok(ArtifactInventory(artifacts))
     }
 
+    /// Serializes the entry, the file list and any variant selection as JSON, which
+    /// [`Presentation::from_inventory`] restores.
     pub fn inventory(&self) -> Result<String> {
         Ok(serde_json::to_string(&Inventory {
             entry: self.entry.clone(),
@@ -557,6 +586,8 @@ impl Presentation {
         read_playlist(&confined(&self.root, id)?)
     }
 
+    /// Renders the playlist `id`, replacing each referenced URI with the value `url` returns
+    /// for that resource. Fails for an unknown playlist or a reference outside the inventory.
     pub fn render(
         &self,
         id: &str,
@@ -892,8 +923,11 @@ pub(super) fn stream_attributes(list: &str) -> Result<Vec<String>> {
 /// Original URI context provided to a raw HLS playlist resolver.
 #[derive(Debug)]
 pub struct PlaylistReference<'a> {
+    /// Role of the referenced resource.
     pub kind: ResourceKind,
+    /// Storage-relative path of the playlist containing the reference.
     pub source: &'a str,
+    /// The URI exactly as written in the playlist.
     pub original: &'a str,
     /// Storage-relative target for a local URI; external references have no local target.
     pub target: Option<String>,
@@ -906,6 +940,8 @@ pub struct HlsPlaylist {
     entry: String,
 }
 impl HlsPlaylist {
+    /// Points at the playlist `key`, a relative `.m3u8` path below the `root` directory.
+    /// Nothing is read until rendering.
     pub fn new(root: impl AsRef<Path>, key: impl Into<String>) -> Result<Self> {
         let root = fs::canonicalize(root)?;
         let entry = key.into();
@@ -919,6 +955,8 @@ impl HlsPlaylist {
         Ok(Self { root, entry })
     }
 
+    /// Renders the playlist given to [`HlsPlaylist::new`], replacing each URI with the value
+    /// the resolver returns. Child playlists are not read.
     pub fn get(
         &self,
         mut resolver: impl FnMut(&PlaylistReference<'_>) -> Result<String>,
@@ -927,6 +965,9 @@ impl HlsPlaylist {
             .map(|mut all| all.remove(&self.entry).unwrap())
     }
 
+    /// Renders the playlist given to [`HlsPlaylist::new`] and every local child playlist it
+    /// reaches, keyed by storage-relative path. External playlists are not followed. Fails
+    /// beyond 1,024 playlists or 16 MiB of input or output.
     pub fn all(
         &self,
         resolver: impl FnMut(&PlaylistReference<'_>) -> Result<String>,

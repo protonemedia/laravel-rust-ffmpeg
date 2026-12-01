@@ -22,6 +22,8 @@ pub struct ProbeCache {
 }
 
 impl Media {
+    /// Runs FFprobe for the format, stream and chapter sections of this input. FFprobe's
+    /// `format.filename` is replaced with the media's display label.
     pub fn probe(&self) -> Result<ProbeResult> {
         read_sections(
             self,
@@ -44,6 +46,7 @@ impl Media {
         ProbeQuery::new(self)
     }
 
+    /// Alias of [`Media::query`].
     pub fn probe_query(&self) -> ProbeQuery {
         self.query()
     }

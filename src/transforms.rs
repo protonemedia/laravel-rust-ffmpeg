@@ -35,76 +35,103 @@ impl FilterList {
 // Specialized graphs retain the same geometry methods and validation as a regular export.
 macro_rules! geometry {
     ($root:tt $(.$field:tt)*) => {
+        /// Scales to this width in pixels and computes an even height that keeps the display
+        /// aspect ratio. The width must be positive and even.
         #[must_use]
         pub fn width(self, width: u32) -> Self {
             self.resize(Some(width), None)
         }
 
+        /// Scales to this height in pixels and computes an even width that keeps the display
+        /// aspect ratio. The height must be positive and even.
         #[must_use]
         pub fn height(self, height: u32) -> Self {
             self.resize(None, Some(height))
         }
 
+        /// Scales to the given size in pixels with square pixels, using FFmpeg's `scale` filter.
+        /// `None` for one side computes an even value that keeps the display aspect ratio; given
+        /// sides must be positive and even, and at least one side is required.
         #[must_use]
         pub fn resize(mut self, width: impl Into<Option<u32>>, height: impl Into<Option<u32>>) -> Self {
             self.$root$(.$field)*.geometry(|output| output.resize(width.into(), height.into()));
             self
         }
 
+        /// Scales the picture to fit inside a `width` by `height` canvas, keeping its aspect ratio,
+        /// and pads the centered result with the `background` color. The size must be positive and
+        /// even; the color is a name or an RGB or RGBA hex value with a `#` or `0x` prefix.
         #[must_use]
         pub fn contain(mut self, width: u32, height: u32, background: &str) -> Self {
             self.$root$(.$field)*.geometry(|output| output.contain(width, height, background));
             self
         }
 
+        /// Scales the picture to fill a `width` by `height` canvas, keeping its aspect ratio, and
+        /// crops the overflow around the center. The size must be positive and even.
         #[must_use]
         pub fn cover(mut self, width: u32, height: u32) -> Self {
             self.$root$(.$field)*.geometry(|output| output.cover(width, height));
             self
         }
 
+        /// Crops a `width` by `height` region at the `x` and `y` pixel offsets with FFmpeg's `crop`
+        /// filter. `None` centers the region on that axis; the size must be positive and even.
         #[must_use]
         pub fn crop(mut self, width: u32, height: u32, x: Option<u32>, y: Option<u32>) -> Self {
             self.$root$(.$field)*.geometry(|output| output.crop(width, height, x, y));
             self
         }
 
+        /// Places the picture on a `width` by `height` canvas filled with `color`, at the `x` and
+        /// `y` pixel offsets, with FFmpeg's `pad` filter. `None` centers the picture on that axis;
+        /// the size must be positive and even and the color must be a name or hex value.
         #[must_use]
         pub fn pad(mut self, width: u32, height: u32, x: Option<u32>, y: Option<u32>, color: &str) -> Self {
             self.$root$(.$field)*.geometry(|output| output.pad(width, height, x, y, color));
             self
         }
 
+        /// Rotates the picture clockwise by 90, 180 or 270 degrees; -90, -180 and -270 rotate
+        /// counterclockwise. Any other angle makes the builder return an invalid-settings error.
         #[must_use]
         pub fn rotate(mut self, degrees: i32) -> Self {
             self.$root$(.$field)*.geometry(|output| output.rotate(degrees));
             self
         }
 
+        /// Converts to a constant frame rate with FFmpeg's `fps` filter. The rate is a positive
+        /// number or a rational such as `30000/1001`.
         #[must_use]
         pub fn frame_rate(mut self, rate: impl ToString) -> Self {
             self.$root$(.$field)*.geometry(|output| output.frame_rate(rate));
             self
         }
 
+        /// Removes the color saturation with FFmpeg's `hue=s=0` filter.
         #[must_use]
         pub fn grayscale(mut self) -> Self {
             self.$root$(.$field)*.geometry(|output| output.grayscale());
             self
         }
 
+        /// Mirrors the picture left to right with FFmpeg's `hflip` filter.
         #[must_use]
         pub fn flip_horizontally(mut self) -> Self {
             self.$root$(.$field)*.geometry(|output| output.flip_horizontally());
             self
         }
 
+        /// Turns the picture upside down with FFmpeg's `vflip` filter.
         #[must_use]
         pub fn flip_vertically(mut self) -> Self {
             self.$root$(.$field)*.geometry(|output| output.flip_vertically());
             self
         }
 
+        /// Deinterlaces with FFmpeg's `bwdif` filter. `mode` is `frame` (one frame per frame) or
+        /// `field` (one frame per field), `parity` is `auto`, `tff` or `bff`, and `only_interlaced`
+        /// skips frames that are not flagged as interlaced.
         #[must_use]
         pub fn deinterlace(mut self, mode: &str, parity: &str, only_interlaced: bool) -> Self {
             self.$root$(.$field)*.geometry(|output| output.deinterlace(mode, parity, only_interlaced));
@@ -120,12 +147,18 @@ macro_rules! geometry {
 /// outside these FFmpeg passes.
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
 pub struct TransformInspection {
+    /// The FFmpeg passes in the order they run.
     pub passes: Vec<TransformPass>,
 }
 
+/// One FFmpeg invocation in a [`TransformInspection`].
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
 pub struct TransformPass {
+    /// The progress phase reported while this pass runs: analysis for passes that prepare
+    /// intermediate files or measure the input, encoding for passes that encode the result.
     pub phase: ProgressPhase,
+    /// The FFmpeg arguments, one argv token each. Placeholders such as `[input:0]` and
+    /// `[output:0]` stand in for files, and URLs read `[url]` when credential redaction is on.
     pub args: Vec<String>,
 }
 
