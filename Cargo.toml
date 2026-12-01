@@ -5,10 +5,16 @@ edition = "2024"
 rust-version = "1.99"
 license = "MIT"
 description = "FFmpeg for Laravel Rust with FFprobe support"
+authors = ["Pascal Baljet <pascal@protone.media>"]
+keywords = ["laravel", "ffmpeg", "video", "hls", "media"]
+categories = ["multimedia::video", "multimedia::audio"]
 documentation = "https://protone.media/open-source-docs/laravel-ffmpeg"
 repository = "https://github.com/protonemedia/laravel-rust-ffmpeg"
 publish = ["crates-io"]
 include = ["/src/**", "/tests/**", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE.md", "/CHANGELOG.md"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 default = ["laravel"]
