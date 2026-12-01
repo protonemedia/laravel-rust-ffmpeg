@@ -2,6 +2,9 @@ use super::*;
 use crate::{ProbeResult, Stream};
 use serde_json::Value;
 
+/// Encodes the first video stream as an animated GIF with a generated palette and no audio.
+/// Created by [`Media::gif`].
+#[derive(Debug)]
 pub struct Gif<'a> {
     media: &'a Media,
     width: u32,
@@ -13,19 +16,28 @@ pub struct Gif<'a> {
 impl Gif<'_> {
     geometry!(processing.filters);
     /// Set -1 to play once, 0 to loop forever, or a positive repetition count.
+    #[must_use]
     pub fn loops(mut self, count: i32) -> Self {
         self.loop_count = count;
         self
     }
+    /// Encodes only `duration` seconds from `start` seconds; `None` continues to the end. On a
+    /// local source, saving fails when `start` is at or beyond the media duration.
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.processing.clip = Some(Clip { start, duration });
         self
     }
+    /// Appends an FFmpeg video filter that runs after the clip, the width scaling and the frame
+    /// rate conversion. Geometry methods add to the same chain in call order.
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.processing.filters.push(filter.into());
         self
     }
     default_inspect!("inspection.gif");
+    /// Describes the frame spool, palette and GIF encoding passes without accessing files or
+    /// running processes. The destination is unused because the output is always a GIF.
     pub fn inspect_for(&self, _dest: impl AsRef<Path>) -> Result<TransformInspection> {
         Ok(describe(self.media, self.commands(Files::Preview)?))
     }
@@ -105,6 +117,8 @@ impl Gif<'_> {
         ])
     }
 
+    /// Encodes the GIF and publishes it at `destination` after checking that it contains video
+    /// and no audio.
     pub fn save(&self, destination: impl AsRef<Path>) -> Result<ExportResult> {
         let dest = destination.as_ref();
         let work = stage(self.media)?;
@@ -135,6 +149,9 @@ impl Gif<'_> {
     }
 }
 
+/// Turns a single PNG or JPEG image into a video of a fixed duration with no audio. Created by
+/// [`Media::still`].
+#[derive(Debug)]
 pub struct Still<'a> {
     media: &'a Media,
     duration: f64,
@@ -145,19 +162,28 @@ pub struct Still<'a> {
 
 impl Still<'_> {
     geometry!(filters);
+    /// Sets the video encoder; stream copy is rejected. Defaults to `libx264`, which also
+    /// selects the `yuv420p` pixel format unless the settings choose another.
+    #[must_use]
     pub fn video_codec(mut self, codec: impl Into<String>) -> Self {
         self.video_encoder = self.video_encoder.codec(codec);
         self
     }
+    /// Replaces the video encoder settings, including the default `libx264` codec.
+    #[must_use]
     pub fn video_settings(mut self, settings: Track) -> Self {
         self.video_encoder = settings;
         self
     }
+    /// Appends an FFmpeg video filter. Geometry methods add to the same chain in call order.
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.filters.push(filter.into());
         self
     }
     default_inspect!("inspection.mp4");
+    /// Describes the encoding pass for `dest` without running FFmpeg. Fails unless the source
+    /// is a local or downloaded file without input options.
     pub fn inspect_for(&self, dest: impl AsRef<Path>) -> Result<TransformInspection> {
         Ok(describe(
             self.media,
@@ -193,6 +219,8 @@ impl Still<'_> {
         Ok(TransformPass::new(ProgressPhase::Encoding, args))
     }
 
+    /// Encodes the video and publishes it at `destination`. Fails unless the source is a local
+    /// or downloaded PNG or JPEG image with a single stream.
     pub fn save(&self, destination: impl AsRef<Path>) -> Result<ExportResult> {
         let dest = destination.as_ref();
         let work = stage(self.media)?;
@@ -278,7 +306,7 @@ fn protect_composition_input(files: Files, media: &Media, dest: &Path) -> Result
     Ok(())
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Encoders {
     video: Track,
     audio: Track,
@@ -329,12 +357,15 @@ impl Encoders {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 enum SelectedTrack {
     Video(usize),
     Audio(usize),
 }
 
+/// Changes playback speed, retiming video with `setpts` and audio with `atempo` so the pitch
+/// is kept. Created by [`Media::speed`].
+#[derive(Debug)]
 pub struct Speed<'a> {
     media: &'a Media,
     factor: f64,
@@ -349,47 +380,72 @@ pub struct Speed<'a> {
 impl Speed<'_> {
     geometry!(video_filters);
     /// Select a motion video by ordinal. Explicit maps preserve call order.
+    #[must_use]
     pub fn map_video(mut self, track: usize) -> Self {
         self.selection.push(SelectedTrack::Video(track));
         self
     }
     /// Select an audio track by ordinal. This replaces the automatic first-track selection.
+    #[must_use]
     pub fn map_audio(mut self, track: usize) -> Self {
         self.selection.push(SelectedTrack::Audio(track));
         self
     }
+    /// Leaves video out of the automatic stream selection. Explicit maps cannot be combined
+    /// with this method.
+    #[must_use]
     pub fn without_video(mut self) -> Self {
         self.omit_video = true;
         self
     }
+    /// Leaves audio out of the automatic stream selection. Explicit maps cannot be combined
+    /// with this method.
+    #[must_use]
     pub fn without_audio(mut self) -> Self {
         self.omit_audio = true;
         self
     }
+    /// Appends an FFmpeg audio filter that runs before the audio is retimed.
+    #[must_use]
     pub fn audio_filter(mut self, filter: impl Into<String>) -> Self {
         self.audio_filters.push(filter.into());
         self
     }
+    /// Appends an FFmpeg video filter that runs before the video is retimed. Geometry methods
+    /// add to the same chain in call order.
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.video_filters.push(filter.into());
         self
     }
+    /// Sets the video encoder, such as `libx264`. Stream copy is rejected.
+    #[must_use]
     pub fn video_codec(mut self, codec: impl Into<String>) -> Self {
         self.codecs.video = self.codecs.video.codec(codec);
         self
     }
+    /// Sets the audio encoder, such as `aac`. Stream copy is rejected.
+    #[must_use]
     pub fn audio_codec(mut self, codec: impl Into<String>) -> Self {
         self.codecs.audio = self.codecs.audio.codec(codec);
         self
     }
+    /// Replaces the video encoder settings. Called after [`Speed::two_pass`], it also replaces
+    /// the two-pass bitrate.
+    #[must_use]
     pub fn video_settings(mut self, settings: Track) -> Self {
         self.codecs.video = settings;
         self
     }
+    /// Replaces the audio encoder settings.
+    #[must_use]
     pub fn audio_settings(mut self, settings: Track) -> Self {
         self.codecs.audio = settings;
         self
     }
+    /// Encodes video in two passes at the given bitrate, such as `"2M"`. Uses `libx264` with
+    /// `yuv420p` unless a video codec is set, and fails when the output has no video.
+    #[must_use]
     pub fn two_pass(mut self, bitrate: impl Into<String>) -> Self {
         self.codecs.two_pass = true;
         self.codecs.video = self.codecs.video.bitrate(bitrate.into());
@@ -520,6 +576,8 @@ impl Speed<'_> {
         ))
     }
 
+    /// Probes the source, retimes the selected streams and publishes the result at
+    /// `destination` after checking that it contains exactly the selected kinds of stream.
     pub fn save(&self, destination: impl AsRef<Path>) -> Result<ExportResult> {
         let dest = destination.as_ref();
         let work = stage(self.media)?;
@@ -547,6 +605,10 @@ impl Speed<'_> {
     }
 }
 
+/// Mixes the first audio stream of a second input into the primary media as 48 kHz stereo.
+/// The primary source sets the output duration. Created by [`Media::mix_audio`] and
+/// [`Media::background_music`].
+#[derive(Debug)]
 pub struct AudioMix<'a> {
     media: &'a Media,
     added: &'a Media,
@@ -572,57 +634,90 @@ struct MixSources {
 impl AudioMix<'_> {
     geometry!(video_filters);
     /// Gain to apply to the added track before mixing.
+    #[must_use]
     pub fn added_volume(mut self, volume: f64) -> Self {
         self.volume = volume;
         self
     }
     /// Apply a gain to the mixed result, in filter registration order.
+    #[must_use]
     pub fn volume(mut self, volume: f64) -> Self {
         if !volume.is_finite() || volume < 0.0 {
             self.filters.invalid = Some("Volume must be nonnegative and finite".into());
         }
         self.audio_filter(format!("volume={volume}"))
     }
+    /// Sets the nonnegative amplitude multiplier applied to the primary audio before mixing.
+    /// Defaults to 1.
+    #[must_use]
     pub fn original_volume(mut self, volume: f64) -> Self {
         self.original = volume;
         self
     }
+    /// Sets the `normalize` option of FFmpeg's `amix` filter, which halves each contribution
+    /// while the primary audio is present. Off by default, so the signals are added and may clip.
+    #[must_use]
     pub fn normalize(mut self, enabled: bool) -> Self {
         self.normalize = enabled;
         self
     }
+    /// Delays the added track by `offset` seconds, rounded to the nearest 48 kHz sample. A
+    /// repeated track is delayed only once, and a delay beyond the primary duration adds no
+    /// sound. Defaults to 0.
+    #[must_use]
     pub fn at(mut self, offset: f64) -> Self {
         self.offset = offset;
         self
     }
+    /// Repeats the added track until the primary source ends instead of following it with
+    /// silence. Off for [`Media::mix_audio`] and on for [`Media::background_music`]; a repeated
+    /// track must be a local or downloaded file.
+    #[must_use]
     pub fn repeat(mut self, enabled: bool) -> Self {
         self.loop_audio = enabled;
         self
     }
+    /// Leaves the primary video out of the output, producing audio only.
+    #[must_use]
     pub fn without_video(mut self) -> Self {
         self.omit_video = true;
         self
     }
+    /// Sets the audio encoder, such as `aac`. Stream copy is rejected because the mix is
+    /// always encoded.
+    #[must_use]
     pub fn audio_codec(mut self, codec: impl Into<String>) -> Self {
         self.audio_encoder = self.audio_encoder.codec(codec);
         self
     }
+    /// Sets the video encoder. `copy` keeps the primary video unchanged as long as no video
+    /// filter or geometry method is used.
+    #[must_use]
     pub fn video_codec(mut self, codec: impl Into<String>) -> Self {
         self.video_encoder = self.video_encoder.codec(codec);
         self
     }
+    /// Replaces the video encoder settings.
+    #[must_use]
     pub fn video_settings(mut self, settings: Track) -> Self {
         self.video_encoder = settings;
         self
     }
+    /// Replaces the audio encoder settings.
+    #[must_use]
     pub fn audio_settings(mut self, settings: Track) -> Self {
         self.audio_encoder = settings;
         self
     }
+    /// Appends an FFmpeg video filter for the primary video. Geometry methods add to the same
+    /// chain in call order, and any video filter requires video encoding.
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.video_filters.push(filter.into());
         self
     }
+    /// Appends an FFmpeg audio filter, such as a fade, that processes the mixed signal.
+    #[must_use]
     pub fn audio_filter(mut self, filter: impl Into<String>) -> Self {
         self.filters.push(filter.into());
         self
@@ -656,6 +751,8 @@ impl AudioMix<'_> {
         Ok(describe(self.media, passes))
     }
 
+    /// Probes both sources to resolve the durations, the absent primary tracks and the clamped
+    /// delay, then describes the passes while keeping file paths symbolic.
     pub fn analyze_for(&self, dest: impl AsRef<Path>) -> Result<TransformInspection> {
         self.validate_settings(Files::Preview, dest.as_ref())?;
         let sources = self.sources()?;
@@ -740,7 +837,7 @@ impl AudioMix<'_> {
             "-map_chapters",
             "0",
             "-t",
-            &duration.to_string(),
+            &duration,
         ]));
         args.extend(encoder_args(&self.audio_encoder, "a", true)?);
         args.push(files.output(dest)?);
@@ -780,6 +877,8 @@ impl AudioMix<'_> {
         })
     }
 
+    /// Probes both sources, mixes the audio and publishes the result at `destination`. Fails
+    /// when the added media has no audio or either source lacks a finite positive duration.
     pub fn save(&self, destination: impl AsRef<Path>) -> Result<ExportResult> {
         let dest = destination.as_ref();
         let work = stage(self.media)?;
@@ -810,14 +909,24 @@ impl AudioMix<'_> {
     }
 }
 
+/// How [`Concat::conform_video`] fits each clip into the target frame size.
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Fit {
+    /// Scales the clip to fit inside the frame, keeping its aspect ratio, and pads the rest
+    /// with black.
     Contain,
+    /// Scales the clip to fill the frame, keeping its aspect ratio, and crops the overflow
+    /// around the center.
     Cover,
+    /// Scales the clip to exactly the frame size, distorting it when the aspect ratios differ.
     Stretch,
 }
 
+/// Joins clips with different formats by encoding each one's first video and audio streams to
+/// a common frame size, frame rate and audio layout with FFmpeg's `concat` filter. Created by
+/// [`Media::concat_transcoded`].
+#[derive(Debug)]
 pub struct Concat<'a> {
     media: &'a Media,
     following: &'a [Media],
@@ -828,6 +937,10 @@ pub struct Concat<'a> {
 }
 
 impl Concat<'_> {
+    /// Sets the common frame size in pixels, frame rate and fit for every clip. Required; the
+    /// size must be positive and even, and the frame rate is a positive number or a rational
+    /// such as `30000/1001`.
+    #[must_use]
     pub fn conform_video(
         mut self,
         width: u32,
@@ -838,36 +951,56 @@ impl Concat<'_> {
         self.video = Some((width, height, frame_rate.to_string(), fit));
         self
     }
+    /// Resamples every clip's first audio track to `rate` hertz with 1 (mono) or 2 (stereo)
+    /// `channels`. `Some(channel)` takes only that zero-based input channel. Use either this
+    /// method or [`Concat::without_audio`].
+    #[must_use]
     pub fn conform_audio(mut self, rate: u32, channels: u8, source_channel: Option<u32>) -> Self {
         self.audio = Some((rate, channels, source_channel));
         self
     }
+    /// Produces video-only output. Use either this method or [`Concat::conform_audio`].
+    #[must_use]
     pub fn without_audio(mut self) -> Self {
         self.omit_audio = true;
         self
     }
+    /// Sets the video encoder, such as `libx264`. Stream copy is rejected.
+    #[must_use]
     pub fn video_codec(mut self, codec: impl Into<String>) -> Self {
         self.codecs.video = self.codecs.video.codec(codec);
         self
     }
+    /// Sets the audio encoder, such as `aac`. Stream copy is rejected.
+    #[must_use]
     pub fn audio_codec(mut self, codec: impl Into<String>) -> Self {
         self.codecs.audio = self.codecs.audio.codec(codec);
         self
     }
+    /// Replaces the video encoder settings. Called after [`Concat::two_pass`], it also replaces
+    /// the two-pass bitrate.
+    #[must_use]
     pub fn video_settings(mut self, settings: Track) -> Self {
         self.codecs.video = settings;
         self
     }
+    /// Replaces the audio encoder settings.
+    #[must_use]
     pub fn audio_settings(mut self, settings: Track) -> Self {
         self.codecs.audio = settings;
         self
     }
+    /// Encodes video in two passes at the given bitrate, such as `"2M"`. Uses `libx264` with
+    /// `yuv420p` unless a video codec is set.
+    #[must_use]
     pub fn two_pass(mut self, bitrate: impl Into<String>) -> Self {
         self.codecs.two_pass = true;
         self.codecs.video = self.codecs.video.bitrate(bitrate.into());
         self
     }
     default_inspect!("inspection.mp4");
+    /// Describes the encoding passes for `destination` without probing the inputs or running
+    /// FFmpeg.
     pub fn inspect_for(&self, destination: impl AsRef<Path>) -> Result<TransformInspection> {
         Ok(describe(
             self.media,
@@ -954,6 +1087,9 @@ impl Concat<'_> {
         self.codecs.passes(files, args, destination, true, audio)
     }
 
+    /// Probes every input, encodes the joined clips and publishes the result at `destination`.
+    /// Every input needs video with zero container and video origins and a finite positive
+    /// duration, plus an audio track when audio is conformed.
     pub fn save(&self, destination: impl AsRef<Path>) -> Result<ExportResult> {
         let dest = destination.as_ref();
         let work = stage(self.media)?;
@@ -1005,6 +1141,9 @@ impl Concat<'_> {
 }
 
 impl Media {
+    /// Starts a [`Gif`] that scales the video to `width` pixels with an even height and samples
+    /// it at `frame_rate` frames per second. The GIF loops forever unless [`Gif::loops`] changes
+    /// it.
     pub fn gif(&self, width: u32, frame_rate: f64) -> Gif<'_> {
         Gif {
             media: self,
@@ -1014,6 +1153,8 @@ impl Media {
             processing: Processing::default(),
         }
     }
+    /// Starts a [`Still`] video of `duration` seconds at `frame_rate` frames per second, from 1
+    /// to 240, encoded with `libx264` by default.
     pub fn still(&self, duration: f64, frame_rate: u32) -> Still<'_> {
         Still {
             media: self,
@@ -1023,6 +1164,8 @@ impl Media {
             filters: FilterList::default(),
         }
     }
+    /// Starts a [`Speed`] change by a finite positive `factor`: 2 plays twice as fast and 0.5
+    /// at half speed. By default it selects the first video and first audio track when present.
     pub fn speed(&self, factor: f64) -> Speed<'_> {
         Speed {
             media: self,
@@ -1035,6 +1178,8 @@ impl Media {
             audio_filters: vec![],
         }
     }
+    /// Starts an [`AudioMix`] that plays the `added` track once from the start, with a gain of
+    /// 1 on both tracks and no normalization.
     pub fn mix_audio<'a>(&'a self, added: &'a Media) -> AudioMix<'a> {
         AudioMix {
             media: self,
@@ -1051,9 +1196,14 @@ impl Media {
             filters: FilterList::default(),
         }
     }
+    /// Starts an [`AudioMix`] that repeats `music` at a gain of 0.2 under the original audio
+    /// until the primary source ends.
     pub fn background_music<'a>(&'a self, music: &'a Media) -> AudioMix<'a> {
         self.mix_audio(music).added_volume(0.2).repeat(true)
     }
+    /// Starts a [`Concat`] that plays this media followed by each of `following` in order.
+    /// Call [`Concat::conform_video`] and either [`Concat::conform_audio`] or
+    /// [`Concat::without_audio`] before saving.
     pub fn concat_transcoded<'a>(&'a self, following: &'a [Media]) -> Concat<'a> {
         Concat {
             media: self,

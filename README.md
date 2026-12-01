@@ -40,7 +40,7 @@ Install Rust 1.99 or later and matching FFmpeg and FFprobe releases, version 9.0
 laravel-ffmpeg = "0.1.0-beta.1"
 ```
 
-The default `laravel` feature uses the published `laravel-rust` crate, version 0.1.2 or later in the 0.1 series. It includes the service provider, storage disks, queues and playback routes. Use `default-features = false` for the synchronous media API alone.
+The default `laravel` feature uses the published `laravel-rust` crate, version 0.1.0 or later in the 0.1 series. It includes the service provider, storage disks, queues and playback routes. Use `default-features = false` for the synchronous media API alone.
 
 <a name="probe-and-encode"></a>
 
@@ -158,7 +158,7 @@ The `playback` module registers signed GET and HEAD routes. Implement `PlaybackM
 
 ## Runtime and Verification
 
-Set `FFMPEG_BINARIES` and `FFPROBE_BINARIES` to executable paths when your application or worker has a different PATH. `FFMPEG_TEMPORARY_FILES_ROOT` selects an existing writable staging directory. Enable `FFMPEG_REDACT_CREDENTIALS` to remove URL credentials from diagnostics. Run the registered `ffmpeg:doctor` console command or call `Ffmpeg::doctor()` to inspect installed codecs, filters, formats and protocols.
+Set `FFMPEG_BINARIES` and `FFPROBE_BINARIES` to executable paths when your application or worker has a different PATH. `FFMPEG_TEMPORARY_FILES_ROOT` selects an existing writable staging directory. Diagnostics leave out URL credentials and sensitive query values unless you set `FFMPEG_REDACT_CREDENTIALS=false`. Run the registered `ffmpeg:doctor` console command or call `Ffmpeg::doctor()` to inspect installed codecs, filters, formats and protocols.
 
 `Ffmpeg::on_progress` receives the phase and pass number, with a percentage and remaining-time estimate when the output duration is known. `cancel_when` stops a running process and `with_deadline` caps the whole operation, including multiple subprocesses. `Ffmpeg::record` returns the operation's result and subprocess summaries. Per-file publication uses a temporary file on the destination filesystem followed by a rename. A multi-file export can return `Error::Publication` with paths already written.
 

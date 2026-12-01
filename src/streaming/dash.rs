@@ -8,21 +8,40 @@ use std::path::{Path, PathBuf};
 const INIT: &str = "init-$RepresentationID$.mp4";
 const SEGMENT: &str = "segment-$RepresentationID$-$Number%06d$.m4s";
 
+/// One DASH representation: a single mapped stream encoded at its own bitrate and placed in a
+/// named adaptation set.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct DashRepresentation {
+    /// Extra encoder settings for this stream. A codec or bitrate set here overrides `codec`
+    /// and `bitrate`, and a CRF replaces the target bitrate.
     #[serde(default)]
     pub settings: crate::export::Track,
+    /// Name used as the key in [`DashResult::representations`] and as the shared HLS
+    /// variant's `STABLE-VARIANT-ID`. ASCII letters, digits, `_` and `-`, starting with a
+    /// letter or digit, and unique within the export.
     pub name: String,
+    /// Adaptation set name, with the same character rules as `name`. Representations that
+    /// share a name form one set and must all be video or all audio.
     pub adaptation_set: String,
+    /// The single input stream, as `input:v:index` for video or `input:a:index` for audio,
+    /// such as `0:v:0`.
     pub map: String,
+    /// FFmpeg encoder, `libx264` for video and `aac` for audio by default.
     pub codec: String,
+    /// Target bitrate in bits per second, passed as the stream's `-b` option. Must be positive.
     pub bitrate: u32,
+    /// Output width in pixels for encoded video. `None` with a height set keeps the aspect
+    /// ratio, rounded to an even number.
     pub width: Option<u32>,
+    /// Output height in pixels for encoded video. `None` with a width set keeps the aspect
+    /// ratio, rounded to an even number.
     pub height: Option<u32>,
+    /// Filter expressions for this stream, applied in order before any scaling.
     pub filters: Vec<String>,
     video: bool,
 }
 impl DashRepresentation {
+    /// Creates a video representation encoded with `libx264` at `bitrate` bits per second.
     pub fn video(
         name: impl Into<String>,
         set: impl Into<String>,
@@ -42,6 +61,7 @@ impl DashRepresentation {
             video: true,
         }
     }
+    /// Creates an audio representation encoded with `aac` at `bitrate` bits per second.
     pub fn audio(
         name: impl Into<String>,
         set: impl Into<String>,
@@ -54,27 +74,47 @@ impl DashRepresentation {
             ..Self::video(name, set, map, bitrate)
         }
     }
+    /// Scales the video to `width` pixels. Without a height, the height keeps the aspect
+    /// ratio, rounded to an even number.
+    #[must_use]
     pub fn width(mut self, width: u32) -> Self {
         self.width = Some(width);
         self
     }
+    /// Scales the video to `height` pixels. Without a width, the width keeps the aspect
+    /// ratio, rounded to an even number.
+    #[must_use]
     pub fn height(mut self, height: u32) -> Self {
         self.height = Some(height);
         self
     }
+    /// Scales the video to exactly `width` by `height` pixels.
+    #[must_use]
     pub fn resize(self, width: u32, height: u32) -> Self {
         self.width(width).height(height)
     }
 }
 
+/// Files and structure of a published DASH export.
+#[derive(Debug)]
 pub struct DashResult {
+    /// Every published file, starting with the manifest.
     pub files: ExportResult,
+    /// Path of the published MPD, the target passed to [`DashExport::save`].
     pub manifest: PathBuf,
+    /// Path of the shared HLS master playlist when [`DashExport::shared_hls`] is enabled.
     pub hls_playlist: Option<PathBuf>,
+    /// Published initialization file and segments of each representation, keyed by
+    /// representation name.
     pub representations: BTreeMap<String, Vec<PathBuf>>,
+    /// Representation names in each adaptation set, keyed by set name, in the order they
+    /// were added.
     pub adaptation_sets: BTreeMap<String, Vec<String>>,
 }
 
+/// Builder for a finite, clear DASH export with fragmented MP4 segments. Create one with
+/// [`Media::dash`].
+#[derive(Debug)]
 pub struct DashExport {
     media: Media,
     inputs: Vec<Media>,
@@ -95,23 +135,36 @@ impl DashExport {
             clip: None,
         }
     }
+    /// Adds another input. The first added input is index 1 in representation maps.
+    #[must_use]
     pub fn add_input(mut self, input: Media) -> Self {
         self.inputs.push(input);
         self
     }
+    /// Adds a representation. At least one is required, and each becomes one output stream
+    /// in the order added.
+    #[must_use]
     pub fn representation(mut self, representation: DashRepresentation) -> Self {
         self.reps.push(representation);
         self
     }
+    /// Also writes HLS playlists over the same fMP4 segments, using FFmpeg's `-hls_playlist`.
+    /// The master names each variant after its representation in `STABLE-VARIANT-ID`.
+    #[must_use]
     pub fn shared_hls(mut self, enabled: bool) -> Self {
         self.shared = enabled;
         self
     }
+    /// Encodes `duration` seconds starting at `start` seconds, passed as `-ss` and `-t` after
+    /// the inputs. Requires a non-negative start and a positive duration.
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: f64) -> Self {
         self.clip = Some((start, duration));
         self
     }
 
+    /// Compiles the FFmpeg arguments without opening inputs or writing files. URLs are
+    /// replaced with `[url]` when the engine redacts credentials.
     pub fn inspect(&self) -> Result<Vec<String>> {
         self.command(Path::new("[workspace]/entry.mpd"), true)
             .map(|args| self.media.engine.redact_args(&args))
@@ -237,6 +290,9 @@ impl DashExport {
         Ok(args)
     }
 
+    /// Encodes every representation in one FFmpeg run, validates the manifest against the
+    /// generated files, and publishes them. The MPD goes to `target`, which needs an `.mpd`
+    /// extension, and the media go to a new `media-*` directory beside it.
     pub fn save(&self, target: impl AsRef<Path>) -> Result<DashResult> {
         let target = target.as_ref();
         let engine = &self.media.engine;

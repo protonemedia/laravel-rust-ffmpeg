@@ -20,14 +20,20 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 impl Media {
+    /// Starts a finite HLS export with the given target segment duration in seconds, passed
+    /// to FFmpeg as `-hls_time`. Saving accepts 0.1 to 3,600 seconds.
     pub fn hls(&self, segment_seconds: f64) -> HlsExport {
         HlsExport::new(self.clone(), segment_seconds)
     }
 
+    /// Starts a finite DASH export with the given segment duration in seconds, passed to FFmpeg
+    /// as `-seg_duration`. Saving accepts 0.1 to 3,600 seconds.
     pub fn dash(&self, segment_seconds: f64) -> DashExport {
         DashExport::new(self.clone(), segment_seconds)
     }
 
+    /// Starts a live HLS session that publishes `segment_seconds` segments (0.1 to 3,600) and
+    /// lists the most recent `window` segments (2 to 1,000) in its playlist.
     pub fn live_hls(&self, segment_seconds: f64, window: usize) -> LiveHls {
         LiveHls::new(self.clone(), segment_seconds, window)
     }

@@ -57,6 +57,7 @@ $video->backgroundMusic($music, volume: 0.2, loop: false)
 ```
 
 ```rust [Laravel Rust]
+# let (video, music) = (media.clone(), media);
 video.background_music(&music)
     .added_volume(0.2).repeat(false)
     .video_codec("copy").audio_codec("aac")
@@ -83,6 +84,7 @@ $video->mixAudio($music, volume: 0.4, originalVolume: 0.8, normalize: true)
 ```
 
 ```rust [Laravel Rust]
+# let (video, music) = (media.clone(), media);
 video.mix_audio(&music)
     .added_volume(0.4).original_volume(0.8).normalize(true)
     .audio_filter("afade=t=in:st=0:d=1")

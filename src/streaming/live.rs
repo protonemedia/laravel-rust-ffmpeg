@@ -7,27 +7,44 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+/// State of a live HLS session, reported in each [`LiveResult`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LiveStatus {
+    /// The session is still publishing. Only the publish callback sees this state.
     Running,
+    /// The source ended cleanly, and the playlist ends with `EXT-X-ENDLIST`.
     Completed,
+    /// The stop handle or a cancellation callback ended the session. The last playlist stays
+    /// playable without an end marker.
     Cancelled,
+    /// The session timeout or the process deadline elapsed. The last playlist stays playable
+    /// without an end marker.
     TimedOut,
 }
 
+/// A snapshot of a live session's published playlist window.
 #[derive(Debug, Clone)]
 pub struct LiveResult {
+    /// Path of the published `index.m3u8` in the destination directory.
     pub playlist: PathBuf,
+    /// Paths of the segments listed in the current playlist, oldest first.
     pub segments: Vec<PathBuf>,
+    /// Session state when the snapshot was taken.
     pub status: LiveStatus,
+    /// Number of FFmpeg runs so far, counting the first run and each reconnect.
     pub attempts: usize,
+    /// Total segments published since the session started, including expired ones.
     pub published_segments: usize,
+    /// Media sequence number of the oldest listed segment. `None` before the first segment.
     pub first_sequence: Option<usize>,
+    /// Media sequence number of the newest listed segment. `None` before the first segment.
     pub last_sequence: Option<usize>,
 }
 
 type Callback = dyn Fn(&LiveResult) -> Result<()> + Send + Sync;
 
+/// A live HLS publisher that encodes one H.264/AAC MPEG-TS rendition and updates a
+/// sliding-window playlist while FFmpeg runs. Create one with [`Media::live_hls`].
 pub struct LiveHls {
     media: Media,
     seconds: f64,
@@ -41,9 +58,11 @@ pub struct LiveHls {
     callback: Option<Box<Callback>>,
 }
 
-#[derive(Clone)]
+/// A handle that stops a running [`LiveHls`] session from another thread.
+#[derive(Debug, Clone)]
 pub struct LiveStop(Arc<AtomicBool>);
 impl LiveStop {
+    /// Asks the session to stop. It ends with [`LiveStatus::Cancelled`] at its next check.
     pub fn stop(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
@@ -53,6 +72,23 @@ struct NamespaceLock(PathBuf);
 impl Drop for NamespaceLock {
     fn drop(&mut self) {
         let _ = fs::remove_dir(&self.0);
+    }
+}
+
+impl std::fmt::Debug for LiveHls {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveHls")
+            .field("media", &self.media)
+            .field("seconds", &self.seconds)
+            .field("window", &self.window)
+            .field("retries", &self.retries)
+            .field("delay", &self.delay)
+            .field("reconnect_eof", &self.reconnect_eof)
+            .field("timeout", &self.timeout)
+            .field("stopped", &self.stopped)
+            .field("cancel", &self.cancel.is_some())
+            .field("callback", &self.callback.is_some())
+            .finish()
     }
 }
 
@@ -71,16 +107,27 @@ impl LiveHls {
             callback: None,
         }
     }
+    /// Restarts FFmpeg up to `max` times (at most 10,000) after a process failure, waiting
+    /// `delay` (at most an hour) before each restart. With `reconnect_on_eof`, a clean end of
+    /// input also restarts. A restart continues the segment sequence and marks a discontinuity.
+    /// Retries are disabled by default.
+    #[must_use]
     pub fn retry(mut self, max: usize, delay: Duration, reconnect_on_eof: bool) -> Self {
         self.retries = max;
         self.delay = delay;
         self.reconnect_eof = reconnect_on_eof;
         self
     }
+    /// Ends the session with [`LiveStatus::TimedOut`] once `duration` has elapsed. The
+    /// duration must be positive. Without it, only the engine's deadline limits the session.
+    #[must_use]
     pub fn timeout(mut self, duration: Duration) -> Self {
         self.timeout = Some(duration);
         self
     }
+    /// Calls `cb` with a [`LiveStatus::Running`] snapshot after each playlist update, once the
+    /// playlist and its segments are readable. An error from the callback stops the session.
+    #[must_use]
     pub fn on_publish(
         mut self,
         cb: impl Fn(&LiveResult) -> Result<()> + Send + Sync + 'static,
@@ -88,10 +135,15 @@ impl LiveHls {
         self.callback = Some(Box::new(cb));
         self
     }
+    /// Polls `cb` while the session runs, and ends it with [`LiveStatus::Cancelled`] when it
+    /// returns `true`.
+    #[must_use]
     pub fn cancel_when(mut self, cb: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.cancel = Some(Box::new(cb));
         self
     }
+    /// Returns a handle that stops this session from another thread. Take it before calling
+    /// [`LiveHls::run`], which consumes the builder.
     pub fn stop_handle(&self) -> LiveStop {
         LiveStop(self.stopped.clone())
     }
@@ -106,6 +158,10 @@ impl LiveHls {
         self.media.engine.check()
     }
 
+    /// Publishes `index.m3u8` and its segments into `destination`, which must be empty, and
+    /// blocks until the source ends, the session stops or it times out. Expired segments stay
+    /// on disk for one more window for viewers reading the previous playlist. Source and
+    /// storage failures return an error once applicable retries are exhausted.
     pub fn run(self, destination: impl AsRef<Path>) -> Result<LiveResult> {
         let dir = destination.as_ref();
         validate_segment(self.seconds)?;

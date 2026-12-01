@@ -23,6 +23,17 @@ const OG_IMAGE = `${SITE_URL}/protone-block.png`
 const TWITTER_HANDLE = '@pascalbaljet'
 const ARTICLE_DEPENDENCIES = 'FFmpeg and FFprobe 9.0+, PHP 8.4+ with Laravel 13.44.1+ or Rust 1.99+ with Laravel Rust'
 
+// tests/documentation.rs compiles each Rust example with its `# ` setup lines, as rustdoc does.
+// Remove them before the site and the LLM exports read the page.
+const hideRustSetupLines = {
+    name: 'hide-rust-setup-lines',
+    enforce: 'pre',
+    transform(code, id) {
+        if (!id.endsWith('.md')) return null
+        return code.replace(/^```rust.*\n[\s\S]*?^```/gm, (fence) => fence.replace(/^#( .*)?\n/gm, ''))
+    },
+}
+
 const sectionBySlug = new Map(
     docsSections.flatMap((section) => section.items.map(({ link }) => [link.slice(1), { name: section.name, url: `${SITE_URL}${section.canonicalPath}` }])),
 )
@@ -108,7 +119,7 @@ export default defineConfig({
         }
     },
     vite: {
-        plugins: [llmstxt(), tailwindcss()],
+        plugins: [hideRustSetupLines, llmstxt(), tailwindcss()],
         resolve: { dedupe: ['vue', '@inertiajs/core', '@inertiajs/vue3'] },
     },
 })

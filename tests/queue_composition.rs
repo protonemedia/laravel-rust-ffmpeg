@@ -193,8 +193,7 @@ fn restores_validates_resource_paths_graphs_and_duplicate_outputs() -> Result<()
     );
     assert!(p.clone().output(out).validate().is_err());
     assert!(
-        p.clone()
-            .watermark(Overlay::new(location("inputs", "logo.png")))
+        p.watermark(Overlay::new(location("inputs", "logo.png")))
             .validate()
             .is_ok()
     );

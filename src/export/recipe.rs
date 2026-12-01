@@ -35,6 +35,8 @@ impl Output {
 }
 
 impl OutputRecipe {
+    /// Configures a fresh [`Output`] with `configure` and validates it as a recipe. Fails for
+    /// file resources, probed stream maps and filters outside the portable allowlist.
     pub fn new(configure: impl FnOnce(Output) -> Output) -> Result<Self> {
         configure(Output::default()).into_recipe()
     }
@@ -61,6 +63,9 @@ impl OutputRecipe {
     pub(crate) fn uses_two_pass(&self) -> bool {
         self.two_pass
     }
+    /// Returns this recipe with two-pass encoding enabled, validated again. Fails unless the
+    /// recipe sets a video encoder other than `copy` and a target bitrate, without per-track
+    /// video overrides.
     pub fn two_pass(self) -> Result<Self> {
         Self::try_from(RecipeData {
             settings: self.settings,

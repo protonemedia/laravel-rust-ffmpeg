@@ -5,41 +5,65 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::time::Duration;
 
+/// Display versions of the configured binaries, taken from the first line of `-version`.
 #[derive(Clone, Debug, Serialize)]
 pub struct Versions {
+    /// FFmpeg's release number, such as `7.1`, or its build token when it has no release
+    /// number. `unknown` when the banner can't be read.
     pub ffmpeg: String,
+    /// FFprobe's release number or build token, read like `ffmpeg`.
     pub ffprobe: String,
 }
 
+/// Protocol names from a binary's `-protocols` listing, sorted and deduplicated.
 #[derive(Clone, Debug, Serialize)]
 pub struct Protocols {
+    /// Protocols the binary can read from, listed under `Input:`.
     pub input: Vec<String>,
+    /// Protocols the binary can write to, listed under `Output:`.
     pub output: Vec<String>,
 }
 
+/// Result of the write check under the engine's temporary files root.
 #[derive(Clone, Debug, Serialize)]
 pub struct TemporaryRoot {
+    /// Whether a test file could be written and removed. Always `true` in a returned report,
+    /// because a failed check returns an error instead.
     pub writable: bool,
 }
 
+/// Explains what the hardware listings do and don't prove.
 #[derive(Clone, Debug, Serialize)]
 pub struct Hardware {
+    /// Whether a hardware device was opened. Always `false`: the report lists compiled-in
+    /// accelerators without testing a device.
     pub device_usability_tested: bool,
+    /// A fixed explanation that devices, drivers and permissions need a separate check.
     pub note: &'static str,
 }
 
 /// Compiled features reported by the configured FFmpeg and FFprobe executables.
 #[derive(Clone, Debug, Serialize)]
 pub struct Capabilities {
+    /// Display versions of both binaries.
     pub versions: Versions,
+    /// Encoder names from `ffmpeg -encoders`, sorted.
     pub encoders: Vec<String>,
+    /// Muxer names from `ffmpeg -muxers`, sorted, with comma-separated aliases listed separately.
     pub muxers: Vec<String>,
+    /// Filter names from `ffmpeg -filters`, sorted.
     pub filters: Vec<String>,
+    /// Bitstream filter names from `ffmpeg -bsfs`, sorted.
     pub bitstream_filters: Vec<String>,
+    /// Hardware acceleration methods from `ffmpeg -hwaccels`, sorted. May be empty.
     pub hardware_accelerators: Vec<String>,
+    /// Input and output protocols from `ffmpeg -protocols`.
     pub protocols: Protocols,
+    /// Input and output protocols from `ffprobe -protocols`.
     pub ffprobe_protocols: Protocols,
+    /// Result of the temporary files root write check.
     pub temporary_root: TemporaryRoot,
+    /// Notes on the limits of the hardware listings.
     pub hardware: Hardware,
 }
 
@@ -49,6 +73,9 @@ impl Ffmpeg {
         self.capabilities()
     }
 
+    /// Inspects both binaries and checks the temporary root, like [`Ffmpeg::doctor`]. The
+    /// whole inspection runs within 120 seconds or the engine's timeout, whichever is shorter,
+    /// and each listing within 15 seconds and 2 MiB of output.
     pub fn capabilities(&self) -> Result<Capabilities> {
         super::with_budget(self, Duration::from_secs(120), Capabilities::inspect)
     }
@@ -102,10 +129,14 @@ impl Capabilities {
         })
     }
 
+    /// Display versions of FFmpeg and FFprobe.
     pub fn versions(&self) -> &Versions {
         &self.versions
     }
 
+    /// Lists the names in one category: `encoders`, `muxers`, `filters`, `bitstream_filters`,
+    /// `hardware_accelerators`, `input_protocols`, `output_protocols`,
+    /// `ffprobe_input_protocols` or `ffprobe_output_protocols`. Fails for any other category.
     pub fn available(&self, category: &str) -> Result<&[String]> {
         Ok(match category {
             "encoders" => &self.encoders,
@@ -121,11 +152,16 @@ impl Capabilities {
         })
     }
 
+    /// Whether the category lists exactly this name. `false` for an unknown category, which
+    /// [`Capabilities::available`] describes.
     pub fn has(&self, category: &str, name: &str) -> bool {
         self.available(category)
             .is_ok_and(|list| list.iter().any(|n| n == name))
     }
 
+    /// Returns the required names each category lacks, keyed by category. Satisfied categories
+    /// are omitted, so an empty map means everything is available. Fails for an unknown
+    /// category or a name that isn't 1 to 128 ASCII letters, digits, `_`, `.` or `-`.
     pub fn missing<K, V, S>(
         &self,
         requirements: impl IntoIterator<Item = (K, V)>,
@@ -159,6 +195,8 @@ impl Capabilities {
         Ok(missing)
     }
 
+    /// Returns `self` when every required name is available, and an error otherwise. Takes
+    /// the same requirements as [`Capabilities::missing`].
     pub fn require<K, V, S>(&self, requirements: impl IntoIterator<Item = (K, V)>) -> Result<&Self>
     where
         K: AsRef<str>,

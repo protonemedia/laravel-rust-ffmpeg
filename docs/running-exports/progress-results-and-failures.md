@@ -171,6 +171,7 @@ foreach ($result->files() as $file) {
 ```
 
 ```rust [Laravel Rust]
+# let result: laravel_ffmpeg::laravel::DiskExportResult = todo!();
 // Authorize cleanup and check that these object keys still belong to this export.
 for file in result.artifacts.files().iter().filter(|file| file.owned) {
     println!("{}/{} ({} bytes)", file.path.disk, file.path.path, file.bytes);
@@ -206,6 +207,7 @@ FFMpeg::disk('streams')
 use laravel_ffmpeg::streaming::HlsPlaylist;
 
 let playlist = HlsPlaylist::new("storage/streams", "lesson/master.m3u8")?;
+# let exclusive_paths = std::collections::HashSet::<String>::new();
 // exclusive_paths contains application-approved object keys relative to storage/streams.
 playlist.delete_all_files(|key| Ok(exclusive_paths.contains(key)))?;
 ```

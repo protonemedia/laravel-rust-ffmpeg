@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 impl MediaService {
+    /// Stages a file from the application's default filesystem disk.
     pub async fn open_default(&self, key: &str) -> ::laravel::Result<StagedMedia> {
         self.open(&DiskPath::on_default(key)?).await
     }

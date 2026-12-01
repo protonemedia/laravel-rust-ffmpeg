@@ -50,7 +50,7 @@ use crate::streaming::{
 };
 use crate::{Error, Workspace};
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Encoding {
     inputs: Vec<DiskPath>,
     seconds: f64,
@@ -60,13 +60,14 @@ struct Encoding {
     clip: Option<(f64, f64)>,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Group {
     variants: Vec<HlsVariant>,
     renditions: Vec<Rendition>,
 }
 
 /// Serializable variants use the same maps, encoders, filters and bitrates as direct HLS exports.
+#[derive(Debug)]
 pub struct ParallelHls {
     encoding: Encoding,
     output: DiskPath,
@@ -77,6 +78,8 @@ pub struct ParallelHls {
 }
 
 impl ParallelHls {
+    /// Starts an export of `input` with segments of `segment_seconds`, from 0.1 to 3600. `output`
+    /// names the `.m3u8` master; the finalizer publishes a versioned copy beside it.
     pub fn new(input: DiskPath, output: DiskPath, segment_seconds: f64) -> Self {
         Self {
             encoding: Encoding {
@@ -95,55 +98,81 @@ impl ParallelHls {
         }
     }
 
+    /// Adds a variant. Variants that share an audio or subtitle group are encoded in the same job.
+    #[must_use]
     pub fn variant(mut self, variant: HlsVariant) -> Self {
         self.tracks.variants.push(variant);
         self
     }
 
+    /// Adds an alternate audio or subtitle rendition. A variant must reference its group.
+    #[must_use]
     pub fn rendition(mut self, rendition: Rendition) -> Self {
         self.tracks.renditions.push(rendition);
         self
     }
 
+    /// Adds another input after the primary one. Every job stages all inputs.
+    #[must_use]
     pub fn add_input(mut self, input: DiskPath) -> Self {
         self.encoding.inputs.push(input);
         self
     }
 
+    /// Uses fragmented MP4 segments. Cannot be combined with encryption.
+    #[must_use]
     pub fn fmp4(mut self) -> Self {
         self.encoding.fragmented = true;
         self
     }
+    /// Encodes each group's variants in two passes.
+    #[must_use]
     pub fn two_pass(mut self) -> Self {
         self.encoding.two_pass = true;
         self
     }
+    /// Exports `duration` seconds starting at `start` seconds. Both must be finite, `start`
+    /// nonnegative and `duration` positive.
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: f64) -> Self {
         self.encoding.clip = Some((start, duration));
         self
     }
+    /// Encrypts segments with AES-128. Each job generates a random key and stores it on the key disk.
+    #[must_use]
     pub fn encrypt(mut self) -> Self {
         self.encoding.encryption = Some(0);
         self
     }
     /// Store AES keys on a dedicated private Laravel disk. Defaults to the results disk.
+    #[must_use]
     pub fn key_disk(mut self, disk: impl Into<String>) -> Self {
         self.key_disk = Some(disk.into());
         self
     }
+    /// Encrypts segments with AES-128 and switches to a new random key every `segments` segments.
+    #[must_use]
     pub fn rotate_keys(mut self, segments: std::num::NonZeroUsize) -> Self {
         self.encoding.encryption = Some(segments.get());
         self
     }
+    /// Selects the queue connection. Defaults to [`LaravelConfig::queue_connection`].
+    #[must_use]
     pub fn on_connection(mut self, connection: impl Into<String>) -> Self {
         self.connection = Some(connection.into());
         self
     }
+    /// Selects the queue. Defaults to [`LaravelConfig::queue`].
+    #[must_use]
     pub fn on_queue(mut self, queue: impl Into<String>) -> Self {
         self.queue = Some(queue.into());
         self
     }
 
+    /// Validates the export in the application scope and groups the variants into jobs without
+    /// dispatching them. Fails for a destination other than `.m3u8`, an invalid segment duration
+    /// or clip, fMP4 with encryption, duplicate variants, unmatched rendition groups, or a key
+    /// disk that could expose its keys.
     pub fn pending(self) -> Result<PendingParallelHls> {
         for location in self.encoding.inputs.iter().chain([&self.output]) {
             DiskPath::new(&location.disk, &location.path)?;
@@ -190,6 +219,7 @@ impl ParallelHls {
         })
     }
 
+    /// Validates the export with [`ParallelHls::pending`] and dispatches its chain.
     pub async fn dispatch(self) -> Result<DispatchedParallelHls> {
         self.pending()?.dispatch().await
     }
@@ -402,10 +432,13 @@ fn restore_master<'de, D: serde::Deserializer<'de>>(
 }
 
 impl ParallelExport {
+    /// Returns the export's UUIDv7, which also versions the master playlist.
     pub fn id(&self) -> Uuid {
         self.id
     }
 
+    /// Returns the versioned master the finalizer publishes, `<name>.<id>.m3u8` beside the
+    /// requested destination.
     pub fn master(&self) -> DiskPath {
         let stem = self
             .output
@@ -470,6 +503,8 @@ impl ParallelExport {
         storage::disk(&self.output.disk)
     }
 
+    /// Reads the receipt from the results disk. Returns `None` until the export completes, fails
+    /// or is cancelled.
     pub async fn result(&self) -> Result<Option<ParallelHlsResult>> {
         match self.private()?.json(&self.receipt()).await {
             Ok(result) => Ok(Some(result)),
@@ -566,15 +601,25 @@ impl ParallelExport {
 /// maps logical key IDs to their private objects for signed playback.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum ParallelHlsResult {
+    /// Every group was encoded and the versioned master was published.
     Completed {
+        /// The published versioned master playlist.
         master: DiskPath,
+        /// Every file the export owns, including the master and keys on the key disk.
         files: Vec<DiskPath>,
+        /// Descriptor to pass to [`PlaybackInventory::from_disk`](crate::playback::PlaybackInventory::from_disk).
         playback: DiskInventory,
     },
+    /// A group job or the finalizer failed.
     Failed {
+        /// Parts, keys, private part inventories and any master already written. They remain
+        /// until deleted.
         files: Vec<DiskPath>,
     },
+    /// The export was cancelled.
     Cancelled {
+        /// Parts, keys, private part inventories and any master already written. They remain
+        /// until deleted.
         files: Vec<DiskPath>,
     },
 }
@@ -591,6 +636,7 @@ impl ParallelHlsResult {
         }
     }
 
+    /// Returns the files listed in the receipt.
     pub fn files(&self) -> &[DiskPath] {
         match self {
             Self::Completed { files, .. } | Self::Failed { files } | Self::Cancelled { files } => {
@@ -598,6 +644,8 @@ impl ParallelHlsResult {
             }
         }
     }
+    /// Deletes every listed file in order and stops at the first storage error. Authorize the
+    /// deletion against the application's record first.
     pub async fn delete_files(&self) -> Result<()> {
         for location in self.files() {
             storage::disk(&location.disk)?
@@ -608,12 +656,18 @@ impl ParallelHlsResult {
     }
 }
 
+/// Dispatched to Laravel listeners when a parallel HLS export completes, fails or is cancelled.
+/// [`LaravelConfig::enable_events`] turns it off.
 #[derive(Clone, Debug)]
 pub struct ParallelHlsFinished {
+    /// Ticket of the finished export.
     pub export: ParallelExport,
+    /// The terminal receipt, also stored on the results disk.
     pub result: ParallelHlsResult,
 }
 
+/// A validated parallel HLS export, ready to dispatch or to place in a chain.
+#[derive(Debug)]
 pub struct PendingParallelHls {
     plan: ParallelPlan,
     connection: Option<String>,
@@ -621,6 +675,7 @@ pub struct PendingParallelHls {
 }
 
 impl PendingParallelHls {
+    /// Returns the ticket to persist for reading the result or cancelling the export.
     pub fn export(&self) -> &ParallelExport {
         &self.plan.export
     }
@@ -633,6 +688,8 @@ impl PendingParallelHls {
         }
     }
 
+    /// Builds a chain on the selected connection and queue: a batch of group jobs followed by
+    /// the finalizer, or one job when all variants form a single group.
     pub fn chain(self) -> PendingChain {
         let mut chain = if self.plan.groups.len() == 1 {
             queue::chain(ParallelHlsJob {
@@ -653,6 +710,7 @@ impl PendingParallelHls {
         chain
     }
 
+    /// Dispatches the [`PendingParallelHls::chain`] and returns the ticket with its first step.
     pub async fn dispatch(self) -> Result<DispatchedParallelHls> {
         let export = self.export().clone();
         let first = self.chain().await?;
@@ -660,12 +718,18 @@ impl PendingParallelHls {
     }
 }
 
+/// A dispatched parallel HLS export.
+#[derive(Debug)]
 pub struct DispatchedParallelHls {
+    /// Ticket for reading the result or cancelling the export.
     pub export: ParallelExport,
+    /// The job or batch that started the chain.
     pub first: queue::ChainDispatched,
 }
 
 impl DispatchedParallelHls {
+    /// Returns the ID of the batch that encodes the groups. `None` when a single job encodes
+    /// every variant.
     pub fn batch_id(&self) -> Option<BatchId> {
         match self.first {
             queue::ChainDispatched::Batch(id) => Some(id),
@@ -763,12 +827,14 @@ async fn require_batch(id: BatchId) -> Result<Batch> {
         .ok_or_else(|| Error::invalid("Missing parallel HLS batch record").into())
 }
 
-#[derive(Queueable)]
+/// Starts a parallel HLS export from a chain. With several groups, it places the group batch
+/// and the finalizer next in its chain. Otherwise it encodes and finalizes in place.
+#[derive(Debug, Queueable)]
 pub struct ParallelHlsJob {
     plan: Sealed<ParallelPlan>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct ParallelPlan {
     export: ParallelExport,
     groups: Vec<Group>,
@@ -813,7 +879,7 @@ impl ParallelPlan {
     }
 }
 
-::laravel::__inventory::submit! { queue::__Registration::new::<ParallelHlsJob>() }
+crate::laravel::register_job!(ParallelHlsJob);
 
 impl Job for ParallelHlsJob {
     const NAME: &'static str = "laravel-ffmpeg.parallel-hls.v1";
@@ -881,7 +947,8 @@ impl ParallelBatchFinished {
     }
 }
 
-#[derive(Queueable)]
+/// Batch job that encodes one group of variants with their renditions and publishes its part.
+#[derive(Debug, Queueable)]
 pub struct EncodeHlsGroup {
     plan: Sealed<GroupPlan>,
 }
@@ -895,12 +962,13 @@ struct GroupPlan {
 }
 
 impl EncodeHlsGroup {
+    /// Returns the variants this job encodes.
     pub fn variants(&self) -> &[HlsVariant] {
         &self.plan.0.group.variants
     }
 }
 
-::laravel::__inventory::submit! { queue::__Registration::new::<EncodeHlsGroup>() }
+crate::laravel::register_job!(EncodeHlsGroup);
 
 impl Job for EncodeHlsGroup {
     const NAME: &'static str = "laravel-ffmpeg.hls-group.v1";
@@ -928,12 +996,14 @@ impl Job for EncodeHlsGroup {
     }
 }
 
-#[derive(Queueable)]
+/// Chain job that merges the published parts into the versioned master, records the receipt
+/// and removes the private part inventories.
+#[derive(Debug, Queueable)]
 pub struct FinalizeParallelHls {
     export: Sealed<ParallelExport>,
 }
 
-::laravel::__inventory::submit! { queue::__Registration::new::<FinalizeParallelHls>() }
+crate::laravel::register_job!(FinalizeParallelHls);
 
 impl Job for FinalizeParallelHls {
     const NAME: &'static str = "laravel-ffmpeg.hls-finalize.v1";

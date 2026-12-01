@@ -35,6 +35,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+/// One destination of a [`CompositionPlan`] with its encoding recipe, stream maps and filters.
+/// Create it with [`Output::to`] or [`Output::to_disk`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompositionOutput {
@@ -99,75 +101,125 @@ impl CompositionOutput {
             filters: vec![],
         }
     }
+    /// Adds an FFmpeg stream map, such as `1:a:0` or a graph label like `[preview]`, after any
+    /// maps in the recipe.
+    #[must_use]
     pub fn map(mut self, spec: impl Into<String>) -> Self {
         self.maps.push(spec.into());
         self
     }
+    /// Copies global metadata from the input with this zero-based index. `None` omits metadata.
+    #[must_use]
     pub fn metadata_from(mut self, source: Option<usize>) -> Self {
         self.metadata = source.map_or(SourceSelection::Omit, SourceSelection::Input);
         self
     }
+    /// Copies chapters from the input with this zero-based index. `None` omits chapters.
+    #[must_use]
     pub fn chapters_from(mut self, source: Option<usize>) -> Self {
         self.chapters = source.map_or(SourceSelection::Omit, SourceSelection::Input);
         self
     }
     /// Apply a resource filter before the output recipe's filters, in registration order.
+    #[must_use]
     pub fn before_filters(mut self, filter: ResourceFilter) -> Self {
         self.before_filters.push(filter);
         self
     }
 
     /// Apply a resource filter after the output recipe's filters, in registration order.
+    #[must_use]
     pub fn filter(mut self, filter: ResourceFilter) -> Self {
         self.filters.push(filter);
         self
     }
 }
 
+/// A video filter that reads named [`Resource`]s of the plan. Resource names start with an
+/// ASCII letter and contain only letters, digits and `_`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResourceFilter {
+    /// Applies a 3D lookup table with FFmpeg's `lut3d` filter.
     Lut3d {
+        /// Name of the [`Resource::File`] holding the table, such as a `.cube` file.
         name: String,
     },
+    /// Draws subtitles onto the video with FFmpeg's `subtitles` filter.
     BurnSubtitles {
+        /// Name of the [`Resource::Subtitle`] to draw.
         name: String,
     },
+    /// Draws text with FFmpeg's `drawtext` filter, without expanding `%{...}` sequences.
     DrawText {
+        /// Name of the [`Resource::File`] holding the font.
         font: String,
+        /// Name of the resource holding the text, usually a [`Resource::Text`].
         text: String,
+        /// Font size passed to `fontsize`. Must be positive.
         size: u32,
+        /// Horizontal offset in pixels from the frame's left edge.
         x: i32,
+        /// Vertical offset in pixels from the frame's top edge.
         y: i32,
+        /// Text color as a name, such as `white`, or as hex `#RRGGBB` or `0xRRGGBB` with an
+        /// optional alpha byte.
         color: String,
     },
 }
+/// A file or text that [`ResourceFilter`]s reference by name. Register it with
+/// [`CompositionPlan::resource`]. The worker stages it in its private workspace.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Resource {
-    File { path: DiskPath },
-    Subtitle { path: DiskPath },
-    Text { content: String },
+    /// A disk file, such as a LUT or font.
+    File {
+        /// Location of the file.
+        path: DiskPath,
+    },
+    /// A standalone subtitle file. Staging fails unless it contains only subtitle streams.
+    Subtitle {
+        /// Location of the subtitle file.
+        path: DiskPath,
+    },
+    /// Inline text written to a file on the worker.
+    Text {
+        /// The text. It may not contain NUL.
+        content: String,
+    },
 }
+/// Placement of an [`Overlay`] on one axis.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Edge {
+    /// Margin in pixels from the left or top edge.
     Near(u32),
+    /// Centered on this axis.
     Center,
+    /// Margin in pixels from the right or bottom edge.
     Far(u32),
 }
 
+/// A watermark image from a named disk, drawn over the primary input's video in every output.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Overlay {
+    /// Location of a PNG or JPEG image, or a GIF.
     pub image: DiskPath,
+    /// Horizontal placement. Defaults to the right edge with no margin.
     pub horizontal: Edge,
+    /// Vertical placement. Defaults to the bottom edge with no margin.
     pub vertical: Edge,
+    /// Scaled size as `(width, height)` in pixels. A `None` side keeps the aspect ratio, but at
+    /// least one side must be set. `None` keeps the image size.
     pub size: Option<(Option<u32>, Option<u32>)>,
+    /// Opacity from 0 (transparent) to 1 (opaque). Defaults to 1.
     pub opacity: f64,
+    /// Repeats a GIF for the length of the video. Only GIF images may loop. Defaults to false.
     pub looping: bool,
 }
 impl Overlay {
+    /// Places `image` in the bottom-right corner at full opacity, without scaling or looping.
     pub fn new(image: DiskPath) -> Self {
         Self {
             image,
@@ -238,6 +290,7 @@ impl CompositionPlan {
         CompositionJob::new(self)?.dispatch().await
     }
 
+    /// Starts a plan with `input` as input 0.
     pub fn new(input: DiskPath) -> Self {
         Self(PlanData {
             inputs: vec![input],
@@ -248,28 +301,41 @@ impl CompositionPlan {
             cover: None,
         })
     }
+    /// Adds an input. Inputs are numbered in the order added, starting at 0.
+    #[must_use]
     pub fn input(mut self, input: DiskPath) -> Self {
         self.0.inputs.push(input);
         self
     }
+    /// Adds an output. One FFmpeg run encodes every output, and all outputs must use the same
+    /// pass count.
+    #[must_use]
     pub fn output(mut self, output: CompositionOutput) -> Self {
         self.0.outputs.push(output);
         self
     }
+    /// Appends a filter graph. Repeated calls are joined with `;`. Queued graphs may only use
+    /// self-contained filters; attach files with [`ResourceFilter`]s instead.
+    #[must_use]
     pub fn filter_complex(mut self, graph: impl Into<String>) -> Self {
         self.0.graph.push(graph.into());
         self
     }
+    /// Registers a named resource for [`ResourceFilter`]s. Fails when the name is already
+    /// registered. Validation also fails when no filter uses the resource.
     pub fn resource(mut self, name: impl Into<String>, resource: Resource) -> crate::Result<Self> {
         if self.0.resources.insert(name.into(), resource).is_some() {
             return Err(Error::invalid("Duplicate resource name"));
         }
         Ok(self)
     }
+    /// Adds an image overlay. Overlays are drawn in the order added.
+    #[must_use]
     pub fn watermark(mut self, overlay: Overlay) -> Self {
         self.0.overlays.push(overlay);
         self
     }
+    /// Attaches a PNG or JPEG image as cover art. Fails when a cover is already attached.
     pub fn cover_art(mut self, image: DiskPath) -> crate::Result<Self> {
         if self.0.cover.replace(image).is_some() {
             return Err(Error::invalid("Only one cover image can be attached"));
@@ -300,6 +366,8 @@ impl CompositionPlan {
             })
             .collect()
     }
+    /// Checks the plan without reading any file: locations, distinct destinations, output
+    /// containers, pass counts, graphs and the FFmpeg arguments the plan would produce.
     pub fn validate(&self) -> crate::Result<()> {
         if self.0.inputs.is_empty() || self.0.outputs.is_empty() {
             return Err(Error::invalid(
@@ -534,21 +602,27 @@ impl MediaService {
             playback: None,
         })
     }
+    /// Validates the plan and dispatches it to the configured queue, like [`CompositionPlan::queue`].
     pub async fn queue_composition(&self, plan: CompositionPlan) -> Result<JobId> {
         plan.queue().await
     }
 }
 
+/// Runs a [`CompositionPlan`] on a worker and records its [`JobResult`] under the job ID.
 #[derive(Clone, Debug, Queueable, Serialize, Deserialize)]
 pub struct CompositionJob {
     plan: Sealed<CompositionPlan>,
 }
 
 impl CompositionJob {
+    /// Validates the plan and wraps it in a job. The serialized payload holds the plan encrypted
+    /// with the application key.
     pub fn new(plan: CompositionPlan) -> crate::Result<Self> {
         plan.validate()?;
         Ok(Self { plan: Sealed(plan) })
     }
+    /// Prepares a dispatch on the configured queue connection and queue. The pending dispatch
+    /// can override both.
     pub fn dispatch(self) -> PendingDispatch<Self> {
         let config = current_config();
         let mut pending = queue::dispatch(self);
@@ -612,4 +686,4 @@ impl Job for CompositionJob {
         .await
     }
 }
-::laravel::__inventory::submit! { ::laravel::queue::__Registration::new::<CompositionJob>() }
+crate::laravel::register_job!(CompositionJob);
