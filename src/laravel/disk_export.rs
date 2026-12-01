@@ -16,28 +16,45 @@ impl MediaService {
         disk: impl Into<String>,
         path: impl Into<String>,
     ) -> crate::Result<DiskSource<'_>> {
-        Ok(DiskSource {
+        Ok(Output::with_state(DiskInput {
             service: self,
             input: DiskPath::new(disk, path)?,
-        })
+        }))
     }
 }
 
-/// A disk and key awaiting encoder settings.
+/// A named input whose encoder settings can be chained before choosing a destination.
+pub type DiskSource<'a> = Output<DiskInput<'a>>;
+
+#[doc(hidden)]
 #[derive(Debug)]
-#[must_use]
-pub struct DiskSource<'a> {
+pub struct DiskInput<'a> {
     service: &'a MediaService,
     input: DiskPath,
 }
 
 impl<'a> DiskSource<'a> {
-    /// Capture the closure's settings as a portable recipe for immediate or queued use.
+    /// Apply a reusable configuration function to this output's current settings.
     pub fn encode(self, configure: impl FnOnce(Output) -> Output) -> DiskEncoding<'a> {
+        let (source, output) = self.into_parts();
         DiskEncoding {
-            source: self,
-            recipe: OutputRecipe::new(configure),
+            source,
+            recipe: configure(output).into_recipe(),
         }
+    }
+
+    /// Finish the plan on the input disk.
+    pub fn to(self, path: impl Into<String>) -> crate::Result<DiskExport<'a>> {
+        self.encode(std::convert::identity).to(path)
+    }
+
+    /// Finish the plan on the selected disk.
+    pub fn to_disk(
+        self,
+        disk: impl Into<String>,
+        path: impl Into<String>,
+    ) -> crate::Result<DiskExport<'a>> {
+        self.encode(std::convert::identity).to_disk(disk, path)
     }
 }
 
@@ -45,7 +62,7 @@ impl<'a> DiskSource<'a> {
 #[derive(Debug)]
 #[must_use]
 pub struct DiskEncoding<'a> {
-    source: DiskSource<'a>,
+    source: DiskInput<'a>,
     recipe: crate::Result<OutputRecipe>,
 }
 

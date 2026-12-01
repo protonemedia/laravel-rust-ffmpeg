@@ -132,16 +132,17 @@ let app = Application::configure().with_providers(|providers| {
 });
 ```
 
-Inject `MediaService` into a handler or job. A disk path pairs a named Laravel filesystem with a relative key. Build the plan once. Call `run().await` to publish immediately or `queue().await` to dispatch it.
+Inject `MediaService` into a handler or job. Choose the source disk, configure the encoding, and give the output a destination. Call `run().await` to publish immediately or `queue().await` to dispatch the export.
 
 ```rust,no_run
 use laravel_rust_ffmpeg::laravel::MediaService;
 
 async fn queue_lesson(service: &MediaService) -> laravel::Result<laravel::queue::JobId> {
-    let plan = service.from_disk("uploads", "lessons/original.mp4")?
-        .encode(|out| out.video("libx264").width(640).crf(23.0).audio("aac"))
-        .to_disk("media", "lessons/encoded.mp4")?;
-    plan.queue().await
+    service.from_disk("uploads", "lessons/original.mp4")?
+        .video("libx264").width(640).crf(23.0)
+        .audio("aac")
+        .to_disk("media", "lessons/encoded.mp4")?
+        .queue().await
 }
 ```
 

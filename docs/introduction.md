@@ -20,14 +20,12 @@ $result = FFMpeg::open('lessons/original.mp4')
 ```
 
 ```rust [Laravel Rust]
-let plan = service.from_default("lessons/original.mp4")?
-    .encode(|out| {
-        out.width(1280)
-            .video("libx264").crf(23.0)
-            .audio("aac").audio_bitrate("128k")
-    })
-    .to("lessons/720p.mp4")?;
-let result = plan.run().await?;
+let result = service.from_default("lessons/original.mp4")?
+    .width(1280)
+    .video("libx264").crf(23.0)
+    .audio("aac").audio_bitrate("128k")
+    .to("lessons/720p.mp4")?
+    .run().await?;
 ```
 
 :::

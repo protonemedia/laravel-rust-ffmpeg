@@ -24,16 +24,19 @@ struct RecipeData {
     two_pass: bool,
 }
 
-impl OutputRecipe {
-    pub fn new(configure: impl FnOnce(Output) -> Output) -> Result<Self> {
-        let out = configure(Output {
-            settings: Settings::fresh(),
-            state: (),
-        });
-        Self::try_from(RecipeData {
-            settings: out.settings,
+impl Output {
+    /// Validate these settings for reuse in a Laravel export or queue job.
+    pub fn into_recipe(self) -> Result<OutputRecipe> {
+        OutputRecipe::try_from(RecipeData {
+            settings: self.settings,
             two_pass: false,
         })
+    }
+}
+
+impl OutputRecipe {
+    pub fn new(configure: impl FnOnce(Output) -> Output) -> Result<Self> {
+        configure(Output::default()).into_recipe()
     }
     #[cfg(feature = "laravel")]
     pub(crate) fn apply_to(

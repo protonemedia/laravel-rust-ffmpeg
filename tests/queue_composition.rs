@@ -7,7 +7,10 @@ use laravel_rust_ffmpeg::laravel::composition_recipe::{
 use laravel_rust_ffmpeg::laravel::{
     DiskPath, DiskPublicationError, FfmpegServiceProvider, JobResult, LaravelConfig, MediaService,
 };
-use laravel_rust_ffmpeg::{Ffmpeg, export::OutputRecipe};
+use laravel_rust_ffmpeg::{
+    Ffmpeg,
+    export::{Output, OutputRecipe},
+};
 use std::path::Path;
 
 fn app(root: &Path) -> Application {
@@ -199,10 +202,7 @@ fn restores_validates_resource_paths_graphs_and_duplicate_outputs() -> Result<()
     assert!(
         CompositionPlan::new(src)
             .cover_art(location("inputs", "art.jpg"))?
-            .output(CompositionOutput::new(
-                location("media", "song.mp3"),
-                OutputRecipe::new(|o| o)?
-            ))
+            .output(Output::default().to(location("media", "song.mp3"))?)
             .validate()
             .is_ok()
     );
@@ -228,11 +228,12 @@ async fn queued_resource_filters_preserve_their_order_before_and_after_the_recip
                 plan = plan.resource(name, Resource::File { path })?;
             }
             let lut = |name: &str| ResourceFilter::Lut3d { name: name.into() };
-            let output = |name: &str| -> Result<_> {
-                Ok(CompositionOutput::new(
-                    location("media", name),
-                    OutputRecipe::new(|o| o.video("ffv1").grayscale().without_audio())?,
-                ))
+            let output = |name: &str| {
+                Output::default()
+                    .video("ffv1")
+                    .grayscale()
+                    .without_audio()
+                    .to_disk("media", name)
             };
             let legacy = output("after.mkv")?.filter(lut("red"));
             let saved = serde_json::to_value(&legacy)?;

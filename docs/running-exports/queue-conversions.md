@@ -32,7 +32,8 @@ $pending->save('lessons/encoded.mp4')
 use laravel::time::ToSpan;
 
 let plan = service.from_disk("uploads", "lesson.mp4")?
-    .encode(|out| out.video("libx264").preset("fast").audio("aac"))
+    .video("libx264").preset("fast")
+    .audio("aac")
     .to_disk("media", "lessons/encoded.mp4")?;
 
 let id = plan.into_job().dispatch()

@@ -33,9 +33,9 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::OutputRecipe;
+use laravel_rust_ffmpeg::export::Output;
 use laravel_rust_ffmpeg::laravel::composition_recipe::{
-    CompositionOutput, CompositionPlan, Resource, ResourceFilter,
+    CompositionPlan, Resource, ResourceFilter,
 };
 use laravel_rust_ffmpeg::laravel::DiskPath;
 
@@ -44,8 +44,8 @@ let mut plan = CompositionPlan::new(source.clone())
     .resource("look", Resource::File { path: look })?;
 
 for (disk, name, width) in [("videos", "full.mp4", 1920), ("previews", "preview.mp4", 640)] {
-    let recipe = OutputRecipe::new(|out| out.width(width).video("libx264").audio("aac"))?;
-    let output = CompositionOutput::new(DiskPath::new(disk, name)?, recipe)
+    let output = Output::default().width(width).video("libx264").audio("aac")
+        .to_disk(disk, name)?
         .before_filters(ResourceFilter::Lut3d { name: "look".into() });
     plan = plan.output(output);
 }
@@ -54,7 +54,9 @@ let result = service.compose(&plan).await?;
 
 :::
 
-PHP configures each destination in its `output` closure. Rust's `CompositionOutput::before_filters` places a resource filter before the output recipe. Its `filter` method places one after the recipe. Each group preserves registration order. A local Rust builder also accepts output closures and runs its configured outputs with `save_outputs`.
+PHP configures each destination in its `output` closure. Rust's `CompositionOutput::before_filters` places a resource filter before the output recipe. Its `filter` method places one after the recipe. Each group preserves registration order.
+
+For local Rust files, pass a filesystem path and an `Output` to `with_output` for each destination, then call `save_outputs`. You may also configure each local output with the `output` closure.
 
 To grade the input once before branching, you may use a named resource and `split` in a local or PHP graph. Rust queue graphs accept self-contained operations. A portable composition attaches its LUT to each output with `ResourceFilter::Lut3d`.
 
@@ -95,20 +97,16 @@ $result = $export
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::OutputRecipe;
-use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::{
-    CompositionOutput, CompositionPlan,
-}};
+use laravel_rust_ffmpeg::export::Output;
+use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan};
 
-let full = CompositionOutput::new(
-    DiskPath::new("videos", "full.mp4")?,
-    OutputRecipe::new(|out| out.video("libx264").audio("copy"))?,
-).map("[full]").map("0:a:0?").metadata_from(Some(0)).chapters_from(None);
+let full = Output::default().video("libx264").audio("copy")
+    .to_disk("videos", "full.mp4")?
+    .map("[full]").map("0:a:0?").metadata_from(Some(0)).chapters_from(None);
 
-let preview = CompositionOutput::new(
-    DiskPath::new("previews", "preview.mp4")?,
-    OutputRecipe::new(|out| out.video("libx264"))?,
-).map("[preview]").metadata_from(None).chapters_from(None);
+let preview = Output::default().video("libx264")
+    .to_disk("previews", "preview.mp4")?
+    .map("[preview]").metadata_from(None).chapters_from(None);
 
 let plan = CompositionPlan::new(source.clone())
     .input(DiskPath::new("assets", "logo.png")?)
@@ -122,6 +120,6 @@ let result = service.compose(&plan).await?;
 
 :::
 
-Inputs are numbered in insertion order, starting at zero. PHP's `addInput` and the local Rust builder's `add_input` return the new index. The Rust disk plan knows the logo is its second input. You may run it with `compose` or defer publication with `queue_composition`.
+Inputs are numbered in insertion order, starting at zero. PHP's `addInput` and the local Rust builder's `add_input` return the new index. In the Rust disk plan, the logo is input `1`. Call `map` on the output returned by `to_disk` to select streams from additional inputs or labels from the graph. You may run the plan with `compose` or defer publication with `queue_composition`.
 
 A multi-input graph needs explicit output maps and a metadata and chapter policy for each output. Each output label is consumed once. Use `split` for video branches and `asplit` for audio. Repeated graph calls append chains separated by a semicolon. For a local or PHP graph, declare files with `resource` and use the placeholder as the entire option value, as in `lut3d=file={{look}}`.

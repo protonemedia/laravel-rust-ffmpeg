@@ -157,17 +157,12 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::OutputRecipe;
-use laravel_rust_ffmpeg::laravel::{
-    DiskPath, composition_recipe::{CompositionOutput, CompositionPlan},
-};
+use laravel_rust_ffmpeg::export::Output;
+use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan};
 
 let plan = CompositionPlan::new(DiskPath::new("uploads", "lesson-no-art.mp4")?)
     .cover_art(DiskPath::new("assets", "album.png")?)?
-    .output(CompositionOutput::new(
-        DiskPath::new("videos", "with-cover.mp4")?,
-        OutputRecipe::new(|output| output)?,
-    ));
+    .output(Output::default().to_disk("videos", "with-cover.mp4")?);
 let result = service.compose(&plan).await?;
 ```
 

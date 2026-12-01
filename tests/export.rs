@@ -1,4 +1,4 @@
-use laravel_rust_ffmpeg::export::{Seek, Track, Watermark, timecode};
+use laravel_rust_ffmpeg::export::{Output, Seek, Track, Watermark, timecode};
 use laravel_rust_ffmpeg::{Ffmpeg, Media, Result};
 use std::path::Path;
 
@@ -101,9 +101,13 @@ fn save_scopes_multi_output_settings_and_preserves_tracks() -> Result<()> {
                 .metadata("title", "Preview")
                 .stream_metadata("a:0", "language", "nld")
         })
-        .output(&audio, |o| {
-            o.audio("libmp3lame").audio_bitrate("64k").volume(0.5)
-        })
+        .with_output(
+            &audio,
+            Output::default()
+                .audio("libmp3lame")
+                .audio_bitrate("64k")
+                .volume(0.5),
+        )
         .save_outputs()?;
     assert_eq!(result.files, vec![small.clone(), audio.clone()]);
     let meta = media.engine.open(small).probe()?;
@@ -218,15 +222,19 @@ fn two_pass_watermark_and_cover_art_use_private_artifacts() -> Result<()> {
 fn queue_recipe_round_trip_revalidates_scoped_settings() -> Result<()> {
     use laravel_rust_ffmpeg::export::OutputRecipe;
     let build = || Ffmpeg::default().open("missing").export();
-    let recipe = OutputRecipe::new(|o| {
+    let configure = |o: Output| {
         o.video("libx264")
             .video_bitrate("240k")
             .resize(Some(160), None)
             .chapters_from(None)
             .audio("aac")
-    })?
-    .two_pass()?;
+    };
+    let recipe = configure(Output::default()).into_recipe()?.two_pass()?;
     let encoded = serde_json::to_value(&recipe)?;
+    assert_eq!(
+        encoded,
+        serde_json::to_value(OutputRecipe::new(configure)?.two_pass()?)?
+    );
     let restored: OutputRecipe = serde_json::from_value(encoded.clone())?;
     let args = build().with_recipe(&restored).inspect()?;
     assert_eq!(args, build().with_recipe(&recipe).inspect()?);

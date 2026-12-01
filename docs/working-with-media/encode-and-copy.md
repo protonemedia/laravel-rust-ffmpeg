@@ -19,10 +19,11 @@ $result = FFMpeg::open('lesson.mov')
 ```
 
 ```rust [Laravel Rust]
-let plan = service.from_default("lesson.mov")?
-    .encode(|out| out.video("libx264").crf(23.0).audio("aac"))
-    .to("encoded/lesson.mp4")?;
-let result = plan.run().await?;
+let result = service.from_default("lesson.mov")?
+    .video("libx264").crf(23.0)
+    .audio("aac")
+    .to("encoded/lesson.mp4")?
+    .run().await?;
 ```
 
 :::
@@ -46,14 +47,12 @@ $result = $media->export()
 ```
 
 ```rust [Laravel Rust]
-let plan = service.from_disk("uploads", "lesson.mov")?
-    .encode(|out| out
-        .video("libx264").crf(23.0).preset("medium")
-        .audio("aac").audio_bitrate("128k")
-        .width(1280))
-    .to_disk("videos", "lesson.mp4")?;
-
-let result = plan.run().await?;
+let result = service.from_disk("uploads", "lesson.mov")?
+    .video("libx264").crf(23.0).preset("medium")
+    .audio("aac").audio_bitrate("128k")
+    .width(1280)
+    .to_disk("videos", "lesson.mp4")?
+    .run().await?;
 ```
 
 :::

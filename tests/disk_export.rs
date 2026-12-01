@@ -43,7 +43,7 @@ async fn validates_paths_and_recipes_without_resolving_disks_or_opening_the_inpu
         let service = laravel::resolve::<MediaService>().await?;
         assert!(service.from_disk("uploads", "../other.mov").is_err());
         let source = || service.from_disk("worker-input", "lesson.mov");
-        assert!(source()?.encode(|o| o).to("lesson.mov").is_err());
+        assert!(source()?.to("lesson.mov").is_err());
         assert!(service.from_default("../other.mov").is_err());
         assert!(
             source()?
@@ -65,8 +65,22 @@ async fn validates_paths_and_recipes_without_resolving_disks_or_opening_the_inpu
         );
         assert!(
             source()?
-                .encode(|o| o.crf(20.0).video_bitrate("2M"))
+                .crf(20.0)
+                .video_bitrate("2M")
                 .to_disk("videos", "bad.mp4")
+                .is_err()
+        );
+        assert!(
+            source()?
+                .crf(20.0)
+                .encode(|out| out.video_bitrate("2M"))
+                .to("bad.mp4")
+                .is_err()
+        );
+        assert!(
+            source()?
+                .burn_subtitles("local.srt")
+                .to("captioned.mp4")
                 .is_err()
         );
         let jobs = queue::fake();
@@ -111,7 +125,10 @@ async fn the_same_plan_renders_from_storage_immediately_and_on_the_queue() -> Re
         let service = laravel::resolve::<MediaService>().await?;
         let plan = service
             .from_disk("uploads", "source.mkv")?
-            .encode(|out| out.video("libx264").crf(23.0).audio("aac").width(32))
+            .video("libx264")
+            .crf(23.0)
+            .audio("aac")
+            .width(32)
             .to_disk("videos", "lessons/encoded.mp4")?;
         let input = storage::disk("uploads")?;
         assert!(!input.exists("source.mkv").await?);
@@ -151,7 +168,7 @@ async fn captures_the_default_disk_for_both_keys_before_a_worker_runs() -> Resul
             let service = laravel::resolve::<MediaService>().await?;
             Ok(service
                 .from_default("tone.wav")?
-                .encode(|out| out.audio("flac"))
+                .audio("flac")
                 .to("encoded/tone.flac")?
                 .into_job())
         })

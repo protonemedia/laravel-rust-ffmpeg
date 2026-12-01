@@ -30,9 +30,9 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::OutputRecipe;
+use laravel_rust_ffmpeg::export::Output;
 use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::{
-    CompositionOutput, CompositionPlan, Edge, Overlay,
+    CompositionPlan, Edge, Overlay,
 }};
 
 let logo = Overlay {
@@ -42,10 +42,8 @@ let logo = Overlay {
     opacity: 0.8,
     ..Overlay::new(DiskPath::new("assets", "logo.png")?)
 };
-let output = CompositionOutput::new(
-    DiskPath::new("videos", "branded.mp4")?,
-    OutputRecipe::new(|out| out.width(1280).video("libx264").audio("copy"))?,
-);
+let output = Output::default().width(1280).video("libx264").audio("copy")
+    .to_disk("videos", "branded.mp4")?;
 let source = DiskPath::new("uploads", "lesson.mp4")?;
 let plan = CompositionPlan::new(source).watermark(logo).output(output);
 service.compose(&plan).await?;

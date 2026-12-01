@@ -4,9 +4,9 @@
 //! stream maps, and encoding recipe. All outputs are validated before the first upload.
 //!
 //! ```no_run
-//! use laravel_rust_ffmpeg::export::OutputRecipe;
+//! use laravel_rust_ffmpeg::export::Output;
 //! use laravel_rust_ffmpeg::laravel::{DiskPath, MediaService};
-//! use laravel_rust_ffmpeg::laravel::composition_recipe::{CompositionPlan, CompositionOutput};
+//! use laravel_rust_ffmpeg::laravel::composition_recipe::CompositionPlan;
 //!
 //! async fn publish(service: &MediaService) -> laravel::Result<()> {
 //!     let movie = DiskPath::new("uploads", "lesson.mkv")?;
@@ -14,11 +14,9 @@
 //!     let rendered = DiskPath::new("video", "lesson.mp4")?;
 //!     let podcast = DiskPath::new("audio", "lesson.m4a")?;
 //!     let plan = CompositionPlan::new(movie).input(narration)
-//!         .output(CompositionOutput::new(rendered,
-//!             OutputRecipe::new(|o| o.video("libx264").audio("aac"))?)
+//!         .output(Output::default().video("libx264").audio("aac").to(rendered)?
 //!             .map("0:v:0").map("1:a:0"))
-//!         .output(CompositionOutput::new(podcast,
-//!             OutputRecipe::new(|o| o.audio("aac"))?).map("1:a:0"));
+//!         .output(Output::default().audio("aac").to(podcast)?.map("1:a:0"));
 //!     let id = service.queue_composition(plan).await?;
 //!     let _receipt = service.result(id).await?;
 //!     Ok(())
@@ -69,6 +67,22 @@ impl SourceSelection {
             Self::Input(n) => Some(Some(n)),
             Self::Omit => Some(None),
         }
+    }
+}
+
+impl Output {
+    /// Validate the settings and assign a named-disk destination for a composition.
+    pub fn to(self, destination: DiskPath) -> crate::Result<CompositionOutput> {
+        Ok(CompositionOutput::new(destination, self.into_recipe()?))
+    }
+
+    /// Assign a destination by disk name and key.
+    pub fn to_disk(
+        self,
+        disk: impl Into<String>,
+        path: impl Into<String>,
+    ) -> crate::Result<CompositionOutput> {
+        self.to(DiskPath::new(disk, path)?)
     }
 }
 

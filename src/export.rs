@@ -75,10 +75,7 @@ impl Settings {
 
 /// Compile the fluent geometry and filter setters shared by the transform builders.
 pub(crate) fn video_filter_chain(configure: impl FnOnce(Output) -> Output) -> Result<Vec<String>> {
-    let output = configure(Output {
-        settings: Settings::fresh(),
-        state: (),
-    });
+    let output = configure(Output::default());
     if let Some(message) = output.settings.invalid {
         return Err(Error::invalid(message));
     }
@@ -90,7 +87,8 @@ pub(crate) fn video_filter_chain(configure: impl FnOnce(Output) -> Output) -> Re
 }
 
 /// Settings for one destination. Export builders share the same fluent methods.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
+#[must_use]
 pub struct Output<C = ()> {
     settings: Settings,
     state: C,
@@ -114,27 +112,48 @@ pub struct Composition {
 
 pub type Export = Output<Composition>;
 
+impl Default for Output {
+    fn default() -> Self {
+        Self::with_state(())
+    }
+}
+
 impl Media {
     pub fn export(&self) -> Export {
-        Output {
-            state: Composition {
-                inputs: vec![self.clone()],
-                outputs: vec![],
-                graph: vec![],
-                watermarks: vec![],
-                cover: None,
-                global: vec![],
-                two_pass: false,
-                resources: BTreeMap::new(),
-                timeout: None,
-                idle_timeout: None,
-                cancellation: None,
-            },
-            settings: Settings::fresh(),
-        }
+        Output::with_state(Composition {
+            inputs: vec![self.clone()],
+            outputs: vec![],
+            graph: vec![],
+            watermarks: vec![],
+            cover: None,
+            global: vec![],
+            two_pass: false,
+            resources: BTreeMap::new(),
+            timeout: None,
+            idle_timeout: None,
+            cancellation: None,
+        })
     }
 }
 impl<C> Output<C> {
+    pub(crate) fn with_state(state: C) -> Self {
+        Self {
+            settings: Settings::fresh(),
+            state,
+        }
+    }
+
+    #[cfg(feature = "laravel")]
+    pub(crate) fn into_parts(self) -> (C, Output) {
+        (
+            self.state,
+            Output {
+                settings: self.settings,
+                state: (),
+            },
+        )
+    }
+
     fn change(mut self, act: impl FnOnce(&mut Settings)) -> Self {
         self.settings.configured = true;
         act(&mut self.settings);
@@ -538,11 +557,12 @@ impl Export {
         self.state.global.extend(tokens.into_iter().map(Into::into));
         self
     }
-    pub fn output(mut self, path: impl AsRef<Path>, config: impl FnOnce(Output) -> Output) -> Self {
-        let settings = config(Output {
-            settings: Settings::fresh(),
-            state: (),
-        });
+    pub fn output(self, path: impl AsRef<Path>, config: impl FnOnce(Output) -> Output) -> Self {
+        self.with_output(path, config(Output::default()))
+    }
+
+    /// Add a local output using settings prepared with [`Output::default`].
+    pub fn with_output(mut self, path: impl AsRef<Path>, settings: Output) -> Self {
         self.state
             .outputs
             .push((path.as_ref().to_owned(), settings));
