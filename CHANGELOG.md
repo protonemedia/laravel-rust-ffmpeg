@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.1.0-beta.2
+
 - Redact credentials in diagnostics, recorded commands and probe output by default. Set `FFMPEG_REDACT_CREDENTIALS=false` to restore the previous behavior.
 - Accept every `laravel-rust` 0.1 release from 0.1.0, so the crate resolves alongside packages that pin an earlier 0.1 version.
 - Mark `Error` as `#[non_exhaustive]`. Add a wildcard arm to exhaustive matches on it.

@@ -18,7 +18,7 @@ composer require pbmedia/laravel-ffmpeg
 
 ```toml [Laravel Rust]
 [dependencies]
-laravel-ffmpeg = "0.1.0-beta.1"
+laravel-ffmpeg = "0.1.0-beta.2"
 ```
 
 :::
