@@ -612,4 +612,4 @@ impl Job for CompositionJob {
         .await
     }
 }
-::laravel::__inventory::submit! { ::laravel::queue::__Registration::new::<CompositionJob>() }
+crate::laravel::register_job!(CompositionJob);

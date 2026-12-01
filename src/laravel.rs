@@ -33,6 +33,19 @@ use crate::{
     Progress, Workspace,
 };
 
+/// Registers a job that implements [`Job`] by hand so workers can restore it.
+///
+/// `#[job]` accepts only fixed tries, backoff and timeout, but these jobs read them from
+/// [`LaravelConfig`]. laravel-rust 0.1 has no public way to register such a job, so this uses
+/// the hidden registry that `#[job]` expands to. CI tests the newest 0.1 release to catch a
+/// change to it.
+macro_rules! register_job {
+    ($job:ty) => {
+        ::laravel::__inventory::submit! { ::laravel::queue::__Registration::new::<$job>() }
+    };
+}
+pub(crate) use register_job;
+
 /// The provider installs this typed section before the application's configuration runs.
 #[derive(Clone, Debug)]
 pub struct LaravelConfig {
@@ -1403,7 +1416,7 @@ impl Job for ExportJob {
     }
 }
 
-::laravel::__inventory::submit! { ::laravel::queue::__Registration::new::<ExportJob>() }
+register_job!(ExportJob);
 
 /// Keep the worker's lease alive during long encodes and stop publication on loss of ownership.
 /// Workers on different machines need a shared cache store and a shared results disk.

@@ -813,7 +813,7 @@ impl ParallelPlan {
     }
 }
 
-::laravel::__inventory::submit! { queue::__Registration::new::<ParallelHlsJob>() }
+crate::laravel::register_job!(ParallelHlsJob);
 
 impl Job for ParallelHlsJob {
     const NAME: &'static str = "laravel-ffmpeg.parallel-hls.v1";
@@ -900,7 +900,7 @@ impl EncodeHlsGroup {
     }
 }
 
-::laravel::__inventory::submit! { queue::__Registration::new::<EncodeHlsGroup>() }
+crate::laravel::register_job!(EncodeHlsGroup);
 
 impl Job for EncodeHlsGroup {
     const NAME: &'static str = "laravel-ffmpeg.hls-group.v1";
@@ -933,7 +933,7 @@ pub struct FinalizeParallelHls {
     export: Sealed<ParallelExport>,
 }
 
-::laravel::__inventory::submit! { queue::__Registration::new::<FinalizeParallelHls>() }
+crate::laravel::register_job!(FinalizeParallelHls);
 
 impl Job for FinalizeParallelHls {
     const NAME: &'static str = "laravel-ffmpeg.hls-finalize.v1";
