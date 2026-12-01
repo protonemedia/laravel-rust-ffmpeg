@@ -4,7 +4,7 @@ You may join compatible clips without re-encoding their video. For recordings wi
 
 ## Joining Different Formats {#joining-different-formats}
 
-These examples fit clips from two disks to a 720p canvas and produce stereo audio at 48 kHz. Rust's `service` is an injected `MediaService`. It stages the source and publishes the result to the chosen disk.
+These examples fit clips from two disks to a 720p canvas and produce stereo audio at 48 kHz. Rust's `ffmpeg` is an injected `MediaService`. It stages the source and publishes the result to the chosen disk.
 
 ::: code-group
 
@@ -30,9 +30,9 @@ $first->concatTranscoded($second)
 use laravel_rust_ffmpeg::{laravel::DiskPath, transforms::Fit};
 
 let first = DiskPath::new("clips", "first.mp4")?;
-let second = service.open(&DiskPath::new("archive", "second.mp4")?).await?;
+let second = ffmpeg.open(&DiskPath::new("archive", "second.mp4")?).await?;
 let output = DiskPath::new("videos", "joined.mp4")?;
-service.execute(&first, &output, move |clip, target| {
+ffmpeg.execute(&first, &output, move |clip, target| {
     clip.concat_transcoded(&[second.media])
         .conform_video(1280, 720, 30, Fit::Contain)
         .conform_audio(48000, 2, None)
@@ -66,9 +66,9 @@ $first->concat($second)
 use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let first = DiskPath::new("clips", "first.mp4")?;
-let second = service.open(&DiskPath::new("archive", "second.mp4")?).await?;
+let second = ffmpeg.open(&DiskPath::new("archive", "second.mp4")?).await?;
 let output = DiskPath::new("clips", "joined.mkv")?;
-service.execute(&first, &output, move |clip, target| {
+ffmpeg.execute(&first, &output, move |clip, target| {
     clip.concat(&[second.media])?
         .export().video("copy").audio("aac").save(target)
 }).await?;

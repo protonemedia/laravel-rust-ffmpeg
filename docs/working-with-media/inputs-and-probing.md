@@ -2,7 +2,7 @@
 
 ## Opening Files
 
-To open a file on the application's default disk, provide its key relative to the disk root. The Rust examples use an injected `MediaService` named `service`.
+To open a file on the application's default disk, provide its key relative to the disk root. The Rust examples use an injected `MediaService` named `ffmpeg`.
 
 ::: code-group
 
@@ -13,7 +13,7 @@ $media = FFMpeg::open('lesson.mp4');
 ```
 
 ```rust [Laravel Rust]
-let media = service.open_default("lesson.mp4").await?.media;
+let media = ffmpeg.open_default("lesson.mp4").await?.media;
 ```
 
 :::
@@ -34,7 +34,7 @@ $media = FFMpeg::disk(Storage::disk('s3'))
 use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let source = DiskPath::new("s3", "lesson.mp4")?;
-let media = service.open(&source).await?.media;
+let media = ffmpeg.open(&source).await?.media;
 ```
 
 :::
@@ -57,7 +57,7 @@ $media = FFMpeg::open($request->file('video'));
 ```
 
 ```rust [Laravel Rust]
-let media = service.engine().open_upload(upload)?;
+let media = ffmpeg.engine().open_upload(upload)?;
 ```
 
 :::
@@ -74,7 +74,7 @@ $media = FFMpeg::open(new File('/absolute/path/lesson.mp4'));
 ```
 
 ```rust [Laravel Rust]
-let media = service.engine().open("/absolute/path/lesson.mp4");
+let media = ffmpeg.engine().open("/absolute/path/lesson.mp4");
 ```
 
 :::
@@ -92,7 +92,7 @@ $public = FFMpeg::openUrl('https://cdn.example.com/lesson.mp4');
 ```
 
 ```rust [Laravel Rust]
-let public = service.engine().open_url("https://cdn.example.com/lesson.mp4")?;
+let public = ffmpeg.engine().open_url("https://cdn.example.com/lesson.mp4")?;
 ```
 
 :::
@@ -118,7 +118,7 @@ let token = std::env::var("MEDIA_TOKEN")?;
 let mut headers = HeaderMap::new();
 headers.insert("Authorization", format!("Bearer {token}").parse()?);
 
-let engine = service.engine().clone();
+let engine = ffmpeg.engine().clone();
 let private = laravel::task::spawn_blocking(move || {
     engine.download_url("https://media.example.com/private/lesson.mp4", headers)
 }).await??;
@@ -187,8 +187,8 @@ struct UploadLesson {
 }
 
 async fn validate_video(Valid(form): Valid<UploadLesson>) -> laravel::Result<()> {
-    let service = laravel::resolve::<MediaService>().await?;
-    let media = service.engine().open_upload(&form.video)?;
+    let ffmpeg = laravel::resolve::<MediaService>().await?;
+    let media = ffmpeg.engine().open_upload(&form.video)?;
     let valid = laravel::task::spawn_blocking(move || media.is_valid()).await?;
     laravel::abort_unless(valid, 422)
 }
@@ -332,7 +332,7 @@ use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let source = DiskPath::new("uploads", "lesson.mp4")?;
 let destination = DiskPath::new("uploads", "gpu.mp4")?;
-service.execute(&source, &destination, |media, target| {
+ffmpeg.execute(&source, &destination, |media, target| {
     let gpu = media.clone().with_input_options([
         "-hwaccel", "cuda",
         "-hwaccel_device", "0",
@@ -369,7 +369,7 @@ FFMpeg::openRtsp(config('services.camera.url'), transport: 'tcp', timeout: 10)
 use std::time::Duration;
 
 let camera_url = std::env::var("CAMERA_URL")?;
-let camera = service.engine().open_rtsp(&camera_url, "tcp", Duration::from_secs(10))?;
+let camera = ffmpeg.engine().open_rtsp(&camera_url, "tcp", Duration::from_secs(10))?;
 let jpeg = laravel::task::spawn_blocking(move || {
     camera.frame(0.0).width(640).get()
 }).await??;

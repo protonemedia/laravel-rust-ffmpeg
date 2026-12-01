@@ -4,7 +4,7 @@ You may overlay a PNG, JPEG or GIF on a video. The default mark appears at its o
 
 ## Positioning a Watermark {#positioning-a-watermark}
 
-This example places a 160-pixel-wide logo inside the lower-right corner of a lesson. PHP configures a `Watermark` in a closure. Rust uses a named-disk `Overlay` in a `CompositionPlan` and an injected `MediaService` named `service`.
+This example places a 160-pixel-wide logo inside the lower-right corner of a lesson. PHP configures a `Watermark` in a closure. Rust uses a named-disk `Overlay` in a `CompositionPlan` and an injected `MediaService` named `ffmpeg`.
 
 ::: code-group
 
@@ -46,7 +46,7 @@ let output = Output::default().width(1280).video("libx264").audio("copy")
     .to_disk("videos", "branded.mp4")?;
 let source = DiskPath::new("uploads", "lesson.mp4")?;
 let plan = CompositionPlan::new(source).watermark(logo).output(output);
-service.compose(&plan).await?;
+ffmpeg.compose(&plan).await?;
 ```
 
 :::
@@ -84,7 +84,7 @@ $media->export()
 ```rust [Laravel Rust]
 use laravel_rust_ffmpeg::{export::Watermark, laravel::DiskPath};
 
-let logo = service.open(&DiskPath::new("assets", "logo.png")?).await?;
+let logo = ffmpeg.open(&DiskPath::new("assets", "logo.png")?).await?;
 let mark = Watermark::default()
     .right(25).bottom(25)
     .grayscale().blur(10)

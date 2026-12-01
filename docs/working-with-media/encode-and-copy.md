@@ -4,7 +4,7 @@ An export reads the source, applies the settings you choose and publishes the fi
 
 ## Encoding on Laravel Disks
 
-To encode a lesson on your application's default disk, give the export a new key on that disk. The Rust examples use an injected `MediaService` named `service`.
+To encode a lesson on your application's default disk, give the export a new key on that disk. The Rust examples use an injected `MediaService` named `ffmpeg`.
 
 ::: code-group
 
@@ -19,7 +19,7 @@ $result = FFMpeg::open('lesson.mov')
 ```
 
 ```rust [Laravel Rust]
-let result = service.from_default("lesson.mov")?
+let result = ffmpeg.from_default("lesson.mov")?
     .video("libx264").crf(23.0)
     .audio("aac")
     .to("encoded/lesson.mp4")?
@@ -47,7 +47,7 @@ $result = $media->export()
 ```
 
 ```rust [Laravel Rust]
-let result = service.from_disk("uploads", "lesson.mov")?
+let result = ffmpeg.from_disk("uploads", "lesson.mov")?
     .video("libx264").crf(23.0).preset("medium")
     .audio("aac").audio_bitrate("128k")
     .width(1280)

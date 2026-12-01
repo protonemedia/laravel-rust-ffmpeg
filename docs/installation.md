@@ -45,9 +45,9 @@ use laravel_rust_ffmpeg::laravel::{FfmpegServiceProvider, LaravelConfig};
 let app = Application::configure()
     .with_providers(|providers| { providers.add(FfmpegServiceProvider); })
     .with_config(|config, _| {
-        let ffmpeg = config.section_mut::<LaravelConfig>();
-        ffmpeg.engine.threads = Some(4);
-        ffmpeg.results_disk = "private".into();
+        let settings = config.section_mut::<LaravelConfig>();
+        settings.engine.threads = Some(4);
+        settings.results_disk = "private".into();
     });
 ```
 
@@ -143,7 +143,7 @@ $capabilities->toArray();
 ```
 
 ```rust [Laravel Rust]
-let capabilities = service.doctor().await?;
+let capabilities = ffmpeg.doctor().await?;
 let can_encode = capabilities.has("encoders", "libx264");
 capabilities.require([("encoders", vec!["libx264", "aac"]), ("muxers", vec!["dash"])])?;
 let json = serde_json::to_string(&capabilities)?;

@@ -8,7 +8,7 @@
 //! use laravel_rust_ffmpeg::laravel::{DiskPath, MediaService};
 //! use laravel_rust_ffmpeg::laravel::composition_recipe::CompositionPlan;
 //!
-//! async fn publish(service: &MediaService) -> laravel::Result<()> {
+//! async fn publish(ffmpeg: &MediaService) -> laravel::Result<()> {
 //!     let movie = DiskPath::new("uploads", "lesson.mkv")?;
 //!     let narration = DiskPath::new("uploads", "narration.wav")?;
 //!     let rendered = DiskPath::new("video", "lesson.mp4")?;
@@ -17,8 +17,8 @@
 //!         .output(Output::default().video("libx264").audio("aac").to(rendered)?
 //!             .map("0:v:0").map("1:a:0"))
 //!         .output(Output::default().audio("aac").to(podcast)?.map("1:a:0"));
-//!     let id = service.queue_composition(plan).await?;
-//!     let _receipt = service.result(id).await?;
+//!     let id = ffmpeg.queue_composition(plan).await?;
+//!     let _receipt = ffmpeg.result(id).await?;
 //!     Ok(())
 //! }
 //! ```

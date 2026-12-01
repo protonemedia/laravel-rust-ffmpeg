@@ -4,7 +4,7 @@ You may normalize one audio track to an integrated loudness target and a true-pe
 
 ## Normalizing a Track {#normalizing-a-track}
 
-This example normalizes four seconds of the second audio track to -18 LUFS. In Rust, `service` is an injected `MediaService` and `source` is a reference to the input's `DiskPath`.
+This example normalizes four seconds of the second audio track to -18 LUFS. In Rust, `ffmpeg` is an injected `MediaService` and `source` is a reference to the input's `DiskPath`.
 
 ::: code-group
 
@@ -35,7 +35,7 @@ $result->actualMode(); // FFmpeg can fall back to dynamic normalization.
 use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let output = DiskPath::new("audio", "normalized.wav")?;
-let result = service.normalize_loudness(source, &output, |loudness| {
+let result = ffmpeg.normalize_loudness(source, &output, |loudness| {
     loudness.targets(-18.0, -2.0, 7.0)
         .linear(true).sample_rate(48000).audio_track(1)
         .clip(3.0, Some(4.0))

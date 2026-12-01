@@ -52,8 +52,8 @@ Open a local video, read its duration, and encode H.264 video with AAC audio. Fo
 use laravel_rust_ffmpeg::{Ffmpeg, Result};
 
 fn main() -> Result<()> {
-    let ffmpeg = Ffmpeg::default();
-    let media = ffmpeg.open("uploads/lesson.mp4");
+    let engine = Ffmpeg::default();
+    let media = engine.open("uploads/lesson.mp4");
     let metadata = media.probe()?;
     println!("Duration in seconds: {:?}", metadata.duration());
 
@@ -135,10 +135,11 @@ let app = Application::configure().with_providers(|providers| {
 Inject `MediaService` into a handler or job. Choose the source disk, configure the encoding, and give the output a destination. Call `run().await` to publish immediately or `queue().await` to dispatch the export.
 
 ```rust,no_run
+use laravel::container::Inject;
 use laravel_rust_ffmpeg::laravel::MediaService;
 
-async fn queue_lesson(service: &MediaService) -> laravel::Result<laravel::queue::JobId> {
-    service.from_disk("uploads", "lessons/original.mp4")?
+async fn queue_lesson(ffmpeg: Inject<MediaService>) -> laravel::Result<laravel::queue::JobId> {
+    ffmpeg.from_disk("uploads", "lessons/original.mp4")?
         .video("libx264").width(640).crf(23.0)
         .audio("aac")
         .to_disk("media", "lessons/encoded.mp4")?

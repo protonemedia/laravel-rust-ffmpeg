@@ -4,7 +4,7 @@ You may save a single video frame as an image, sample a sequence, or combine thu
 
 ## Extracting Frames {#extracting-frames}
 
-This example saves a poster from 12.5 seconds into a video. In Rust, `service` is an injected `MediaService` and `source` is a reference to the video's `DiskPath`.
+This example saves a poster from 12.5 seconds into a video. In Rust, `ffmpeg` is an injected `MediaService` and `source` is a reference to the video's `DiskPath`.
 
 ::: code-group
 
@@ -20,7 +20,7 @@ $media->frame(at: 12.5)
 use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let poster = DiskPath::new("images", "poster.jpg")?;
-service.execute(source, &poster, |media, target| {
+ffmpeg.execute(source, &poster, |media, target| {
     media.frame(12.5).width(640).save(target)
 }).await?;
 ```
@@ -38,7 +38,7 @@ $bytes = $media->frame(at: 12.5)
 ```
 
 ```rust [Laravel Rust]
-let staged = service.open(source).await?;
+let staged = ffmpeg.open(source).await?;
 let bytes = laravel::task::spawn_blocking(move || staged.media.frame(12.5).get()).await??;
 ```
 
@@ -112,17 +112,17 @@ FFMpeg::disk('images')
 use laravel_rust_ffmpeg::laravel::DiskPath;
 use laravel_rust_ffmpeg::Workspace;
 
-let sequence = service.open_sequence(
+let sequence = ffmpeg.open_sequence(
     &DiskPath::new("images", "frame-%04d.png")?,
     90, "30000/1001", 1,
 ).await?;
-let work = Workspace::new(service.engine())?;
+let work = Workspace::new(ffmpeg.engine())?;
 let movie = work.path().join("timelapse.mp4");
 let target = movie.clone();
 let files = laravel::task::spawn_blocking(move || {
     sequence.export().video("libx264").save(target)
 }).await??;
-service.publish(&movie, &files, &DiskPath::new("images", "timelapse.mp4")?).await?;
+ffmpeg.publish(&movie, &files, &DiskPath::new("images", "timelapse.mp4")?).await?;
 ```
 
 :::
@@ -149,7 +149,7 @@ use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let sheets = DiskPath::new("images", "sheets/lesson-%03d.jpg")?;
 let cues = DiskPath::new("images", "cues/lesson.vtt")?;
-let receipt = service.storyboard(source, &sheets, &cues, 5.0, |board| {
+let receipt = ffmpeg.storyboard(source, &sheets, &cues, 5.0, |board| {
     board.grid(5, 3).spacing(2, 1).width(160)
 }).await?;
 ```
@@ -206,7 +206,7 @@ use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let image = DiskPath::new("images", "title.png")?;
 let video = DiskPath::new("videos", "title.mp4")?;
-service.execute(&image, &video, |media, target| {
+ffmpeg.execute(&image, &video, |media, target| {
     media.still(5.0, 25).width(1280).save(target)
 }).await?;
 ```

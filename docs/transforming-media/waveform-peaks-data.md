@@ -45,7 +45,7 @@ By default, the first audio track retains separate channels. PHP defaults to 256
 
 ## Saving Peaks {#saving-peaks}
 
-You may publish the version 1 JSON and read the same measurements in memory from one decode. In Rust, `source` is a reference to the recording's disk key and `service` is an injected `MediaService`.
+You may publish the version 1 JSON and read the same measurements in memory from one decode. In Rust, `source` is a reference to the recording's disk key and `ffmpeg` is an injected `MediaService`.
 
 ::: code-group
 
@@ -63,7 +63,7 @@ $result->peaks;
 use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let output = DiskPath::new("waveforms", "lesson.json")?;
-let result = service.waveform_peaks(source, &output, 256, |peaks| {
+let result = ffmpeg.waveform_peaks(source, &output, 256, |peaks| {
     peaks.buckets(2000)
 }).await?;
 let peaks = result.peaks;

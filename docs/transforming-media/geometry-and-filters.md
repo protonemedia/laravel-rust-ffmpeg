@@ -245,8 +245,8 @@ $media->export()
 ```rust [Laravel Rust]
 use laravel_rust_ffmpeg::laravel::DiskPath;
 
-let font = service.open(&DiskPath::new("assets", "Brand.ttf")?).await?;
-let captions = service.open(&DiskPath::new("assets", "captions.srt")?).await?;
+let font = ffmpeg.open(&DiskPath::new("assets", "Brand.ttf")?).await?;
+let captions = ffmpeg.open(&DiskPath::new("assets", "captions.srt")?).await?;
 
 let media = media.clone();
 laravel::task::spawn_blocking(move || {
@@ -260,4 +260,4 @@ laravel::task::spawn_blocking(move || {
 
 :::
 
-The Rust example uses an injected `MediaService` named `service`. Its local builder saves to a filesystem path. `MediaService::execute` runs a builder on the blocking pool and publishes to a named disk. `MediaService::queue` accepts a serializable export plan. For queued fonts and subtitles, attach the disk resources to a `CompositionPlan` and use the `DrawText` and `BurnSubtitles` resource filters.
+The Rust example uses an injected `MediaService` named `ffmpeg`. Its local builder saves to a filesystem path. `MediaService::execute` runs a builder on the blocking pool and publishes to a named disk. `MediaService::queue` accepts a serializable export plan. For queued fonts and subtitles, attach the disk resources to a `CompositionPlan` and use the `DrawText` and `BurnSubtitles` resource filters.

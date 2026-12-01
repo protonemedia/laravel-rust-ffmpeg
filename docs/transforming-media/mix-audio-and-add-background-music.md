@@ -4,7 +4,7 @@ You may add music under a recording or mix two tracks at levels you choose. Both
 
 ## Adding Background Music {#adding-background-music}
 
-Background music repeats at 20 percent volume by default. This example starts it 2.5 seconds into an uploaded video. In Rust, `upload` is an HTTP `UploadedFile` reference and `service` is an injected `MediaService`.
+Background music repeats at 20 percent volume by default. This example starts it 2.5 seconds into an uploaded video. In Rust, `upload` is an HTTP `UploadedFile` reference and `ffmpeg` is an injected `MediaService`.
 
 ::: code-group
 
@@ -28,9 +28,9 @@ $video->backgroundMusic($music)
 ```rust [Laravel Rust]
 use laravel_rust_ffmpeg::{export::Track, laravel::DiskPath};
 
-let engine = service.engine().clone();
+let engine = ffmpeg.engine().clone();
 let upload = upload.clone();
-let music = service.open(&DiskPath::new("music", "background.mp3")?).await?;
+let music = ffmpeg.open(&DiskPath::new("music", "background.mp3")?).await?;
 
 laravel::task::spawn_blocking(move || {
     let video = engine.open_upload(&upload)?;

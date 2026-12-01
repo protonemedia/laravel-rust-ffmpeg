@@ -31,7 +31,7 @@ $pending->save('lessons/encoded.mp4')
 ```rust [Laravel Rust]
 use laravel::time::ToSpan;
 
-let plan = service.from_disk("uploads", "lesson.mp4")?
+let plan = ffmpeg.from_disk("uploads", "lesson.mp4")?
     .video("libx264").preset("fast")
     .audio("aac")
     .to_disk("media", "lessons/encoded.mp4")?;
@@ -244,7 +244,7 @@ Event::listen(QueuedExportCompleted::class, function ($event) {
 ```rust [Laravel Rust]
 use laravel_rust_ffmpeg::laravel::JobResult;
 
-if let Some(JobResult::Completed { result, .. }) = service.result(id).await? {
+if let Some(JobResult::Completed { result, .. }) = ffmpeg.result(id).await? {
     let files_json = serde_json::to_string(&result.artifacts)?;
     let playback_json = serde_json::to_string(&result.playback)?;
     // Store both values on the application's conversion record for this job ID.

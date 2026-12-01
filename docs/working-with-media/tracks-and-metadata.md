@@ -122,7 +122,7 @@ use laravel_rust_ffmpeg::{Error, laravel::DiskPath};
 
 let source = DiskPath::new("uploads", "episode.mp3")?;
 let destination = DiskPath::new("uploads", "episode.mp4")?;
-service.execute(&source, &destination, |podcast, target| {
+ffmpeg.execute(&source, &destination, |podcast, target| {
     let duration = podcast.probe()?.duration()
         .ok_or_else(|| Error::invalid("The episode has no known duration"))?;
     podcast.export()
@@ -163,7 +163,7 @@ use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan
 let plan = CompositionPlan::new(DiskPath::new("uploads", "lesson-no-art.mp4")?)
     .cover_art(DiskPath::new("assets", "album.png")?)?
     .output(Output::default().to_disk("videos", "with-cover.mp4")?);
-let result = service.compose(&plan).await?;
+let result = ffmpeg.compose(&plan).await?;
 ```
 
 :::
@@ -190,7 +190,7 @@ use laravel_rust_ffmpeg::laravel::DiskPath;
 
 let source = DiskPath::new("uploads", "lesson.mkv")?;
 let destination = DiskPath::new("captions", "english.vtt")?;
-service.execute(&source, &destination, |media, target| {
+ffmpeg.execute(&source, &destination, |media, target| {
     media.export()
         .map("0:s:0")
         .output_options(["-c:s", "webvtt"])

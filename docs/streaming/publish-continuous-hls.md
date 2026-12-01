@@ -30,12 +30,12 @@ use std::path::Path;
 use std::time::Duration;
 
 fn publish_camera(
-    ffmpeg: &Ffmpeg,
+    engine: &Ffmpeg,
     trusted_camera_url: &str,
     session_directory: &Path,
     should_stop: impl Fn() -> bool + Send + Sync + 'static,
 ) -> Result<()> {
-    let result = ffmpeg.live_source(trusted_camera_url)?
+    let result = engine.live_source(trusted_camera_url)?
         .live_hls(2.0, 6)
         .retry(3, Duration::from_secs(1), false)
         .timeout(Duration::from_secs(3600))

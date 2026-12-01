@@ -110,7 +110,7 @@ try {
 ```
 
 ```rust [Laravel Rust]
-let (outcome, processes) = ffmpeg.record(|engine| {
+let (outcome, processes) = ffmpeg.engine().record(|engine| {
     engine.open("lesson.mov").export().video("libx264").audio("aac").save("lesson.mp4")
 });
 for process in processes {

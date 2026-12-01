@@ -4,7 +4,7 @@ You may render several outputs together and give each its own filters, stream ma
 
 ## Configuring Each Output {#configuring-each-output}
 
-This example applies a LUT before resizing each output, then publishes the two renditions to different disks. Rust's `source` is a reference to the input's `DiskPath` and `service` is an injected `MediaService`.
+This example applies a LUT before resizing each output, then publishes the two renditions to different disks. Rust's `source` is a reference to the input's `DiskPath` and `ffmpeg` is an injected `MediaService`.
 
 ::: code-group
 
@@ -49,7 +49,7 @@ for (disk, name, width) in [("videos", "full.mp4", 1920), ("previews", "preview.
         .before_filters(ResourceFilter::Lut3d { name: "look".into() });
     plan = plan.output(output);
 }
-let result = service.compose(&plan).await?;
+let result = ffmpeg.compose(&plan).await?;
 ```
 
 :::
@@ -115,7 +115,7 @@ let plan = CompositionPlan::new(source.clone())
         "[small]scale=640:360[preview]",
     ))
     .output(full).output(preview);
-let result = service.compose(&plan).await?;
+let result = ffmpeg.compose(&plan).await?;
 ```
 
 :::
