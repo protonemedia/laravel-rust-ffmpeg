@@ -1,0 +1,104 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+    CARGO_TERM_COLOR: always
+    CARGO_INCREMENTAL: 0
+
+jobs:
+    lint:
+        name: Lint
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@stable
+              with:
+                  components: rustfmt, clippy
+
+            - name: Check formatting
+              run: cargo fmt --check
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - name: Clippy
+              run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+            - name: Clippy without default features
+              run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+
+    msrv:
+        name: Minimum Rust version
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@1.99
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - name: Check
+              run: cargo check --locked --all-targets --all-features
+
+    test:
+        name: Tests
+        runs-on: ubuntu-26.04
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@stable
+
+            - name: Cache FFmpeg
+              uses: actions/cache@v6
+              with:
+                  path: ${{ runner.temp }}/ffmpeg-9.0.2
+                  key: ffmpeg-ubuntu-26.04-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-ffmpeg') }}
+
+            - name: Install FFmpeg 9.0.2
+              run: |
+                  .github/scripts/install-ffmpeg "$RUNNER_TEMP/ffmpeg-9.0.2"
+                  echo "$RUNNER_TEMP/ffmpeg-9.0.2/bin" >> "$GITHUB_PATH"
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - name: Test all features
+              run: cargo test --locked --all-features
+
+            - name: Test without default features
+              run: cargo test --locked --no-default-features
+
+    docs:
+        name: Docs
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: pnpm/action-setup@v6
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: pnpm
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Build docs
+              run: pnpm docs:build
