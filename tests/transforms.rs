@@ -1,5 +1,5 @@
-use laravel_rust_ffmpeg::transforms::{Fit, FrameSampling};
-use laravel_rust_ffmpeg::{Ffmpeg, Media, Result};
+use laravel_ffmpeg::transforms::{Fit, FrameSampling};
+use laravel_ffmpeg::{Ffmpeg, Media, Result};
 use std::fs;
 use std::path::Path;
 
@@ -257,7 +257,7 @@ fn composition_refuses_to_replace_a_source() -> Result<()> {
 #[cfg(unix)]
 #[test]
 fn rtsp_frame_opens_one_camera_session_and_only_probes_the_capture() -> Result<()> {
-    use laravel_rust_ffmpeg::Config;
+    use laravel_ffmpeg::Config;
     use std::{os::unix::fs::PermissionsExt, time::Duration};
     let dir = tempfile::tempdir()?;
     // The local stand-in requires the camera arguments and uses a color source for its frame.
@@ -320,7 +320,7 @@ fn frame_sequence_publication_failure_reports_saved_frames() -> Result<()> {
         .frames(FrameSampling::Count(3))
         .save(dir.path().join("frame-%d.png"));
     assert!(
-        matches!(result, Err(laravel_rust_ffmpeg::Error::Publication {published, ..}) if published == vec![first.clone()])
+        matches!(result, Err(laravel_ffmpeg::Error::Publication {published, ..}) if published == vec![first.clone()])
     );
     assert!(first.is_file());
     assert!(!dir.path().join("frame-3.png").exists());
@@ -583,7 +583,7 @@ fn specialized_geometry_uses_regular_export_order_and_validation() -> Result<()>
 
 #[test]
 fn mixed_volume_is_applied_after_both_branches_and_delays_are_bounded() -> Result<()> {
-    use laravel_rust_ffmpeg::export::Track;
+    use laravel_ffmpeg::export::Track;
     let dir = tempfile::tempdir()?;
     let ff = Ffmpeg::default();
     let primary = dir.path().join("primary.wav");

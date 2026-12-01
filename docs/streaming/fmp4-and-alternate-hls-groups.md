@@ -49,8 +49,8 @@ $result->files()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::ArtifactRole;
-use laravel_rust_ffmpeg::streaming::{HlsPaths, HlsVariant, Rendition};
+use laravel_ffmpeg::ArtifactRole;
+use laravel_ffmpeg::streaming::{HlsPaths, HlsVariant, Rendition};
 
 let low = HlsVariant::new("360p", 800_000)
     .height(360)
@@ -120,7 +120,7 @@ $export->variant('720p', fn (HlsVariant $variant) => $variant
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::streaming::{HlsVariant, Rendition};
+use laravel_ffmpeg::streaming::{HlsVariant, Rendition};
 
 let subtitles = media.engine.open("subtitles/lesson.en.srt");
 let video = HlsVariant::new("720p", 2_500_000)

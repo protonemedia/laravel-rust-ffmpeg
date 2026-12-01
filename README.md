@@ -37,7 +37,7 @@ Install Rust 1.99 or later and matching FFmpeg and FFprobe releases, version 9.0
 
 ```toml
 [dependencies]
-laravel-rust-ffmpeg = { path = "../laravel-rust-ffmpeg" }
+laravel-ffmpeg = { path = "../laravel-rust-ffmpeg" }
 ```
 
 The default `laravel` feature uses the published `laravel-rust` crate, version 0.1.2 or later in the 0.1 series. It includes the service provider, storage disks, queues and playback routes. Use `default-features = false` for the synchronous media API alone.
@@ -49,7 +49,7 @@ The default `laravel` feature uses the published `laravel-rust` crate, version 0
 Open a local video, read its duration, and encode H.264 video with AAC audio. For exports between Laravel storage disks, see the [encoding guide](https://protone.media/open-source-docs/laravel-ffmpeg/working-with-media/encode-and-copy).
 
 ```rust,no_run
-use laravel_rust_ffmpeg::{Ffmpeg, Result};
+use laravel_ffmpeg::{Ffmpeg, Result};
 
 fn main() -> Result<()> {
     let engine = Ffmpeg::default();
@@ -95,8 +95,8 @@ For authenticated HTTP downloads, pass headers to `download_url`. It streams int
 Assign a name and a bitrate in bits per second to each HLS variant. Store the resulting inventory to serve signed playback requests.
 
 ```rust,no_run
-use laravel_rust_ffmpeg::{Ffmpeg, Result};
-use laravel_rust_ffmpeg::streaming::{Encryption, HlsVariant, Presentation};
+use laravel_ffmpeg::{Ffmpeg, Result};
+use laravel_ffmpeg::streaming::{Encryption, HlsVariant, Presentation};
 
 fn main() -> Result<()> {
     let media = Ffmpeg::default().open("uploads/lesson.mp4");
@@ -125,7 +125,7 @@ Register the service provider on the application's existing builder.
 
 ```rust,no_run
 use laravel::Application;
-use laravel_rust_ffmpeg::laravel::FfmpegServiceProvider;
+use laravel_ffmpeg::laravel::FfmpegServiceProvider;
 
 let app = Application::configure().with_providers(|providers| {
     providers.add(FfmpegServiceProvider);
@@ -135,7 +135,7 @@ let app = Application::configure().with_providers(|providers| {
 Start a disk export with `Ffmpeg::from_default` or `Ffmpeg::from_disk` in a Laravel handler, command, or job. Call `run().await` to publish immediately or `queue().await` to dispatch the export.
 
 ```rust,no_run
-use laravel_rust_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::Ffmpeg;
 
 async fn queue_lesson() -> laravel::Result<laravel::queue::JobId> {
     Ffmpeg::from_disk("uploads", "lessons/original.mp4")?

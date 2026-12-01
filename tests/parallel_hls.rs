@@ -10,14 +10,14 @@ use laravel::queue::{self, Job, Queueable, job};
 use laravel::stream::TryStreamExt;
 use laravel::testing::MakesConsoleRequests;
 use laravel::{Application, Result, db, event, storage};
-use laravel_rust_ffmpeg::laravel::{DiskPath, FfmpegServiceProvider, LaravelConfig};
-use laravel_rust_ffmpeg::parallel_hls::{
+use laravel_ffmpeg::laravel::{DiskPath, FfmpegServiceProvider, LaravelConfig};
+use laravel_ffmpeg::parallel_hls::{
     EncodeHlsGroup, FinalizeParallelHls, ParallelExport, ParallelHls, ParallelHlsFinished,
     ParallelHlsJob, ParallelHlsResult,
 };
-use laravel_rust_ffmpeg::playback::PlaybackInventory;
-use laravel_rust_ffmpeg::streaming::{HlsVariant, Presentation, Rendition};
-use laravel_rust_ffmpeg::{ArtifactRole, Ffmpeg};
+use laravel_ffmpeg::playback::PlaybackInventory;
+use laravel_ffmpeg::streaming::{HlsVariant, Presentation, Rendition};
+use laravel_ffmpeg::{ArtifactRole, Ffmpeg};
 
 mod queue_tables {
     laravel::queue::tables!();
@@ -666,6 +666,10 @@ async fn the_queue_encrypts_coordinators_members_finalizers_and_failure_callback
             .unwrap();
         assert!(!options.contains("master.m3u8"));
         let options: serde_json::Value = serde_json::from_str(&options)?;
+        assert_eq!(
+            options["finally"][0]["callback"],
+            "laravel_rust_ffmpeg::parallel_hls::ParallelBatchFinished"
+        );
         for data in [
             &options["finally"][0]["data"],
             &options["continuation"]["chain"]["jobs"][0]["data"],

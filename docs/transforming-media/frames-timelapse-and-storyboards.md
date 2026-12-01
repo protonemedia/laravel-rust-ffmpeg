@@ -17,7 +17,7 @@ $media->frame(at: 12.5)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let poster = DiskPath::new("images", "poster.jpg")?;
 ffmpeg.execute(source, &poster, |media, target| {
@@ -61,7 +61,7 @@ $media->frames(every: 2)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::transforms::FrameSampling;
+use laravel_ffmpeg::transforms::FrameSampling;
 
 media.frames(FrameSampling::Every(2.0))
     .width(320)
@@ -82,7 +82,7 @@ $media->frames(count: 10)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::transforms::FrameSampling;
+use laravel_ffmpeg::transforms::FrameSampling;
 
 media.frames(FrameSampling::Count(10))
     .save("frames/frame-%05d.png")?;
@@ -109,8 +109,8 @@ FFMpeg::disk('images')
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
-use laravel_rust_ffmpeg::Workspace;
+use laravel_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::Workspace;
 
 let sequence = ffmpeg.open_sequence(
     &DiskPath::new("images", "frame-%04d.png")?,
@@ -145,7 +145,7 @@ $media->storyboard(every: 5, columns: 5, rows: 3, margin: 2, padding: 1)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let sheets = DiskPath::new("images", "sheets/lesson-%03d.jpg")?;
 let cues = DiskPath::new("images", "cues/lesson.vtt")?;
@@ -202,7 +202,7 @@ FFMpeg::disk('images')
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let image = DiskPath::new("images", "title.png")?;
 let video = DiskPath::new("videos", "title.mp4")?;

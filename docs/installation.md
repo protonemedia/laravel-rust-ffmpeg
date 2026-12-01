@@ -19,7 +19,7 @@ composer require pbmedia/laravel-ffmpeg
 ```toml [Laravel Rust]
 # Cargo.toml in an application next to the FFmpeg checkout
 [dependencies]
-laravel-rust-ffmpeg = { path = "../laravel-rust-ffmpeg" }
+laravel-ffmpeg = { path = "../laravel-rust-ffmpeg" }
 ```
 
 :::
@@ -40,7 +40,7 @@ php artisan vendor:publish --provider="ProtoneMedia\LaravelFFMpeg\Support\Servic
 
 ```rust [Laravel Rust]
 use laravel::Application;
-use laravel_rust_ffmpeg::laravel::{FfmpegServiceProvider, LaravelConfig};
+use laravel_ffmpeg::laravel::{FfmpegServiceProvider, LaravelConfig};
 
 let app = Application::configure()
     .with_providers(|providers| { providers.add(FfmpegServiceProvider); })

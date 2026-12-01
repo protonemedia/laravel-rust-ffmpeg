@@ -1,5 +1,5 @@
-use laravel_rust_ffmpeg::export::{Output, Seek, Track, Watermark, timecode};
-use laravel_rust_ffmpeg::{Ffmpeg, Media, Result};
+use laravel_ffmpeg::export::{Output, Seek, Track, Watermark, timecode};
+use laravel_ffmpeg::{Ffmpeg, Media, Result};
 use std::path::Path;
 
 fn fixture(dir: &Path) -> Result<Media> {
@@ -220,7 +220,7 @@ fn two_pass_watermark_and_cover_art_use_private_artifacts() -> Result<()> {
 
 #[test]
 fn queue_recipe_round_trip_revalidates_scoped_settings() -> Result<()> {
-    use laravel_rust_ffmpeg::export::OutputRecipe;
+    use laravel_ffmpeg::export::OutputRecipe;
     let build = || Ffmpeg::default().open("missing").export();
     let configure = |o: Output| {
         o.video("libx264")
@@ -258,7 +258,7 @@ fn export_cancellation_leaves_the_destination_intact() -> Result<()> {
     let dest = dir.path().join("existing.mp4");
     std::fs::write(&dest, b"existing destination")?;
     let result = media.export().cancel_when(|| true).save(&dest);
-    assert!(matches!(result, Err(laravel_rust_ffmpeg::Error::Cancelled)));
+    assert!(matches!(result, Err(laravel_ffmpeg::Error::Cancelled)));
     assert_eq!(std::fs::read(dest)?, b"existing destination");
     Ok(())
 }

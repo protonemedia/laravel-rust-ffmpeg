@@ -30,8 +30,8 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::Output;
-use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::{
+use laravel_ffmpeg::export::Output;
+use laravel_ffmpeg::laravel::{DiskPath, composition_recipe::{
     CompositionPlan, Edge, Overlay,
 }};
 
@@ -82,7 +82,7 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::Watermark;
+use laravel_ffmpeg::export::Watermark;
 
 let logo = ffmpeg.open_disk("assets", "logo.png").await?;
 let mark = Watermark::default()

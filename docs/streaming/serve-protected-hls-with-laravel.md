@@ -22,7 +22,7 @@ class Lesson extends Model
 
 ```rust [Laravel Rust]
 use laravel::{db::Json, model::model};
-use laravel_rust_ffmpeg::playback::DiskInventory;
+use laravel_ffmpeg::playback::DiskInventory;
 
 #[model]
 pub struct Lesson {
@@ -49,7 +49,7 @@ $lesson->save();
 
 ```rust [Laravel Rust]
 use laravel::{db::Json, model::update};
-use laravel_rust_ffmpeg::laravel::DiskExportResult;
+use laravel_ffmpeg::laravel::DiskExportResult;
 use crate::models::Lesson;
 
 async fn store_playback(mut lesson: Lesson, result: DiskExportResult) -> laravel::Result<()> {
@@ -89,7 +89,7 @@ Hls::define('lesson',
 
 ```rust [Laravel Rust]
 use laravel::{http::Request, Result};
-use laravel_rust_ffmpeg::playback::{DiskInventory, PlaybackModel};
+use laravel_ffmpeg::playback::{DiskInventory, PlaybackModel};
 use crate::{models::Lesson, policies::LessonPolicy};
 
 impl PlaybackModel for Lesson {
@@ -121,7 +121,7 @@ Hls::routes('/lessons/{lesson}/hls', name: 'lessons.hls', playback: 'lesson');
 
 ```rust [Laravel Rust]
 use laravel::Application;
-use laravel_rust_ffmpeg::playback;
+use laravel_ffmpeg::playback;
 use crate::models::Lesson;
 
 let app = Application::configure()
@@ -177,7 +177,7 @@ $url = Hls::url('lessons.hls', ['lesson' => $lesson], expires: now()->addMinutes
 
 ```rust [Laravel Rust]
 use laravel::{http::Request, Result};
-use laravel_rust_ffmpeg::playback;
+use laravel_ffmpeg::playback;
 use std::time::Duration;
 use crate::{models::Lesson, policies::LessonPolicy};
 

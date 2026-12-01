@@ -93,7 +93,7 @@ media.export()
 
 ### Generating Video from Audio
 
-Selecting a video encoder, resizing or adding a video filter requires a video stream for a video export or HLS variant. PHP reports a `mapping` error when the source has only audio. Rust returns `laravel_rust_ffmpeg::Error::Invalid` for an unmatched required stream map. Using `copy` for video allows the default selection to keep audio alone.
+Selecting a video encoder, resizing or adding a video filter requires a video stream for a video export or HLS variant. PHP reports a `mapping` error when the source has only audio. Rust returns `laravel_ffmpeg::Error::Invalid` for an unmatched required stream map. Using `copy` for video allows the default selection to keep audio alone.
 
 An audio-only destination ignores video encoder settings. It rejects watermarks and two-pass encoding. To give a podcast a picture, you may instead generate a black video stream for the duration of its audio.
 
@@ -118,7 +118,7 @@ $podcast->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{Error, laravel::DiskPath};
+use laravel_ffmpeg::{Error, laravel::DiskPath};
 
 let source = DiskPath::new("uploads", "episode.mp3")?;
 let destination = DiskPath::new("uploads", "episode.mp4")?;
@@ -157,8 +157,8 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::Output;
-use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan};
+use laravel_ffmpeg::export::Output;
+use laravel_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan};
 
 let plan = CompositionPlan::new(DiskPath::new("uploads", "lesson-no-art.mp4")?)
     .cover_art(DiskPath::new("assets", "album.png")?)?
@@ -186,7 +186,7 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let source = DiskPath::new("uploads", "lesson.mkv")?;
 let destination = DiskPath::new("captions", "english.vtt")?;
@@ -224,7 +224,7 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::Track;
+use laravel_ffmpeg::export::Track;
 
 media.export()
     .map("0:a:0").map("0:v:0").map("0:v:0")
@@ -264,7 +264,7 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::Track;
+use laravel_ffmpeg::export::Track;
 
 media.export()
     .map("0:v:0").map("0:a:1").map("0:a:0")
@@ -321,7 +321,7 @@ $media->export()
 ```rust [Laravel Rust]
 media.export()
     .video("libx264").audio("aac").audio_bitrate("128k")
-    .audio_stream(0, laravel_rust_ffmpeg::export::Track::default().channels(2))
+    .audio_stream(0, laravel_ffmpeg::export::Track::default().channels(2))
     .save("stereo-track.mp4")?;
 ```
 

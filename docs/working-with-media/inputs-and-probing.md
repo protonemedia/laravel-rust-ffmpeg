@@ -13,7 +13,7 @@ $media = FFMpeg::open('lesson.mp4');
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::Ffmpeg;
 
 let media = Ffmpeg::open_default("lesson.mp4").await?;
 ```
@@ -33,7 +33,7 @@ $media = FFMpeg::disk(Storage::disk('s3'))
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::Ffmpeg;
 
 let media = Ffmpeg::open_disk("s3", "lesson.mp4").await?;
 ```
@@ -113,7 +113,7 @@ $private = FFMpeg::openUrl(
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::HeaderMap;
+use laravel_ffmpeg::HeaderMap;
 
 let token = std::env::var("MEDIA_TOKEN")?;
 let mut headers = HeaderMap::new();
@@ -179,7 +179,7 @@ abort_unless($upload->isValid(), 422);
 
 ```rust [Laravel Rust]
 use laravel::{http::UploadedFile, validation::Valid};
-use laravel_rust_ffmpeg::laravel::MediaService;
+use laravel_ffmpeg::laravel::MediaService;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -218,7 +218,7 @@ $metadata = $media->probeCached(
 
 ```rust [Laravel Rust]
 use std::time::Duration;
-use laravel_rust_ffmpeg::probe::ProbeCache;
+use laravel_ffmpeg::probe::ProbeCache;
 
 let mut cache = ProbeCache::default();
 let metadata = media.probe_cached(
@@ -329,7 +329,7 @@ $gpuInput->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let source = DiskPath::new("uploads", "lesson.mp4")?;
 let destination = DiskPath::new("uploads", "gpu.mp4")?;

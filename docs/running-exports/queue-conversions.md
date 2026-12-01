@@ -30,7 +30,7 @@ $pending->save('lessons/encoded.mp4')
 
 ```rust [Laravel Rust]
 use laravel::time::ToSpan;
-use laravel_rust_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::Ffmpeg;
 
 let plan = Ffmpeg::from_disk("uploads", "lesson.mp4")?
     .video("libx264").preset("fast")
@@ -75,7 +75,7 @@ Bus::chain([$job, new \App\Jobs\NotifyLessonReady($lessonId)])
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::{DiskPath, ExportJob, ExportOperation, ExportPlan};
+use laravel_ffmpeg::laravel::{DiskPath, ExportJob, ExportOperation, ExportPlan};
 
 let plan = ExportPlan::for_operation(
     DiskPath::new("uploads", "lesson.mp4")?,
@@ -157,7 +157,7 @@ FFMpeg::disk('uploads')
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{laravel::DiskPath, parallel_hls::ParallelHls, streaming::HlsVariant};
+use laravel_ffmpeg::{laravel::DiskPath, parallel_hls::ParallelHls, streaming::HlsVariant};
 
 let small = HlsVariant::new("small", 800_000).width(640).preset("fast");
 let large = HlsVariant::new("large", 2_400_000).width(1280).preset("fast");
@@ -208,7 +208,7 @@ Event::listen(ExportFailed::class, function (ExportFailed $event) {
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::parallel_hls::{ParallelExport, ParallelHlsResult};
+use laravel_ffmpeg::parallel_hls::{ParallelExport, ParallelHlsResult};
 
 // Read this ticket from the application's authorized conversion record.
 let ticket: ParallelExport = serde_json::from_str(&ticket_json)?;
@@ -241,7 +241,7 @@ Event::listen(QueuedExportCompleted::class, function ($event) {
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{Ffmpeg, laravel::JobResult};
+use laravel_ffmpeg::{Ffmpeg, laravel::JobResult};
 
 if let Some(JobResult::Completed { result, .. }) = Ffmpeg::result(id).await? {
     let files_json = serde_json::to_string(&result.artifacts)?;

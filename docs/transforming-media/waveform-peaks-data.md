@@ -60,7 +60,7 @@ $result->peaks;
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let output = DiskPath::new("waveforms", "lesson.json")?;
 let result = ffmpeg.waveform_peaks(source, &output, 256, |peaks| {

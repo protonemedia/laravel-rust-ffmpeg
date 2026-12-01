@@ -6,7 +6,7 @@ Laravel FFmpeg uses the same media concepts in both languages. Open an input, co
 
 | Task | Laravel PHP | Laravel Rust |
 | --- | --- | --- |
-| Install | Require `pbmedia/laravel-ffmpeg` with Composer | Add the local `laravel-rust-ffmpeg` package as a Cargo path dependency. Cargo resolves the framework from crates.io. |
+| Install | Require `pbmedia/laravel-ffmpeg` with Composer | Add the local `laravel-ffmpeg` package as a Cargo path dependency. Cargo resolves the framework from crates.io. |
 | Configure | Composer discovers the provider and facade. Publish `config/laravel-ffmpeg.php` to change the defaults. | Register `FfmpegServiceProvider` and configure the typed `LaravelConfig` section. |
 | Open a file | Use the `FFMpeg` facade. The `open` method reads from the default disk, and `disk` selects a named disk. | Start an encode with `Ffmpeg::from_default` or `Ffmpeg::from_disk`. Use `Ffmpeg::open` for a local path. |
 | Publish | The `save` method writes to the input disk or the application default. The `toDisk` method selects another disk. | The `to` method keeps an encode on its input disk. Choose another disk with `to_disk`, then call `run` or `queue`. The local `Media` API writes with `save`. |

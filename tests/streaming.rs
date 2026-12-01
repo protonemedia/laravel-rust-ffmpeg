@@ -1,8 +1,8 @@
-use laravel_rust_ffmpeg::streaming::{
+use laravel_ffmpeg::streaming::{
     DashRepresentation, Encryption, HlsVariant, LiveStatus, PlaybackBody, Presentation, Rendition,
     ResourceKind, merge_hls,
 };
-use laravel_rust_ffmpeg::{ArtifactRole, Ffmpeg, Media, Result};
+use laravel_ffmpeg::{ArtifactRole, Ffmpeg, Media, Result};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
@@ -150,7 +150,7 @@ fn encrypted_hls_rejects_clear_subtitles_before_publication() -> Result<()> {
             .err(),
     ] {
         assert!(
-            matches!(error, Some(laravel_rust_ffmpeg::Error::Invalid(reason)) if reason.contains("alternate subtitles"))
+            matches!(error, Some(laravel_ffmpeg::Error::Invalid(reason)) if reason.contains("alternate subtitles"))
         );
     }
     assert_eq!(fs::read_to_string(&master)?, "existing master");
@@ -167,7 +167,7 @@ fn fragmented_renditions_and_composed_masters() -> Result<()> {
     let audio = Rendition::audio("audio", "English", "0:a:0")
         .language("en")
         .default_selection(true)
-        .paths(laravel_rust_ffmpeg::streaming::HlsPaths::default().playlist("audio/en.m3u8"));
+        .paths(laravel_ffmpeg::streaming::HlsPaths::default().playlist("audio/en.m3u8"));
     let a = dir.path().join("first.m3u8");
     let b = dir.path().join("second.m3u8");
     let result = media
@@ -395,7 +395,7 @@ fn unowned_or_conflicting_playlist_resources_are_rejected() -> Result<()> {
 
 #[test]
 fn nested_paths_graphs_hooks_and_signed_playback() -> Result<()> {
-    use laravel_rust_ffmpeg::streaming::{HlsPaths, HlsPlaylist};
+    use laravel_ffmpeg::streaming::{HlsPaths, HlsPlaylist};
     let dir = tempfile::tempdir()?;
     let media = source(dir.path())?;
     let mut lo = HlsVariant::new("low", 120000).resize(60, 40).paths(
@@ -493,9 +493,7 @@ fn shared_watermarks_apply_after_variant_geometry() -> Result<()> {
         .variant(HlsVariant::new("high", 240000))
         .watermark(
             media.engine.open(image),
-            laravel_rust_ffmpeg::export::Watermark::default()
-                .left(0)
-                .top(0),
+            laravel_ffmpeg::export::Watermark::default().left(0).top(0),
         )
         .save(&output)?;
     decode(&output);
@@ -504,7 +502,7 @@ fn shared_watermarks_apply_after_variant_geometry() -> Result<()> {
 
 #[test]
 fn raw_playlists_skip_external_reads_and_reject_invalid_uris() -> Result<()> {
-    use laravel_rust_ffmpeg::streaming::HlsPlaylist;
+    use laravel_ffmpeg::streaming::HlsPlaylist;
     let dir = tempfile::tempdir()?;
     fs::write(
         dir.path().join("index.m3u8"),
@@ -532,7 +530,7 @@ fn raw_playlists_skip_external_reads_and_reject_invalid_uris() -> Result<()> {
 
 #[test]
 fn private_key_storage_has_its_own_namespace_and_rolls_back_bad_urls() -> Result<()> {
-    use laravel_rust_ffmpeg::streaming::HlsPlaylist;
+    use laravel_ffmpeg::streaming::HlsPlaylist;
     let dir = tempfile::tempdir()?;
     let media = source(dir.path())?;
     let public = dir.path().join("public");

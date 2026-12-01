@@ -2,8 +2,8 @@
 
 use laravel::config::{Env, filesystems::LocalDisk};
 use laravel::{Application, Result, queue, storage};
-use laravel_rust_ffmpeg::Ffmpeg;
-use laravel_rust_ffmpeg::laravel::{
+use laravel_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::laravel::{
     DiskPath, ExportJob, FfmpegServiceProvider, JobResult, LaravelConfig, MediaService,
 };
 use std::path::Path;

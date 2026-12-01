@@ -27,7 +27,7 @@ $first->concatTranscoded($second)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{laravel::DiskPath, transforms::Fit};
+use laravel_ffmpeg::{laravel::DiskPath, transforms::Fit};
 
 let first = DiskPath::new("clips", "first.mp4")?;
 let second = ffmpeg.open_disk("archive", "second.mp4").await?;
@@ -63,7 +63,7 @@ $first->concat($second)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let first = DiskPath::new("clips", "first.mp4")?;
 let second = ffmpeg.open_disk("archive", "second.mp4").await?;

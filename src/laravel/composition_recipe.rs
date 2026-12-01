@@ -4,9 +4,9 @@
 //! stream maps, and encoding recipe. All outputs are validated before the first upload.
 //!
 //! ```no_run
-//! use laravel_rust_ffmpeg::export::Output;
-//! use laravel_rust_ffmpeg::{Ffmpeg, laravel::DiskPath};
-//! use laravel_rust_ffmpeg::laravel::composition_recipe::CompositionPlan;
+//! use laravel_ffmpeg::export::Output;
+//! use laravel_ffmpeg::{Ffmpeg, laravel::DiskPath};
+//! use laravel_ffmpeg::laravel::composition_recipe::CompositionPlan;
 //!
 //! async fn publish() -> laravel::Result<()> {
 //!     let movie = DiskPath::new("uploads", "lesson.mkv")?;

@@ -34,7 +34,7 @@ return FFMpeg::disk('streams')
 
 ```rust [Laravel Rust]
 use laravel::http::Response;
-use laravel_rust_ffmpeg::{Result, streaming::{HlsPlaylist, ResourceKind}};
+use laravel_ffmpeg::{Result, streaming::{HlsPlaylist, ResourceKind}};
 
 fn render_authorized_playlist(
     playlist: &HlsPlaylist,
@@ -84,7 +84,7 @@ $all = $playlist->all();  // Local playlists keyed by their original disk paths.
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::streaming::HlsPlaylist;
+use laravel_ffmpeg::streaming::HlsPlaylist;
 
 let playlist = HlsPlaylist::new("streams", "lessons/42/master.m3u8")?;
 let text = playlist.get(|reference| Ok(reference.original.to_owned()))?;

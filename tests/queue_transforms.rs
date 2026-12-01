@@ -2,10 +2,10 @@
 
 use laravel::config::{Env, filesystems::LocalDisk};
 use laravel::{Application, Result, storage};
-use laravel_rust_ffmpeg::Ffmpeg;
-use laravel_rust_ffmpeg::export::Track;
-use laravel_rust_ffmpeg::laravel::transform_recipe::{LoudnessSettings, MixSettings};
-use laravel_rust_ffmpeg::laravel::{
+use laravel_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::export::Track;
+use laravel_ffmpeg::laravel::transform_recipe::{LoudnessSettings, MixSettings};
+use laravel_ffmpeg::laravel::{
     DiskPath, ExportOperation, ExportPlan, FfmpegServiceProvider, JobResult, LaravelConfig,
     MediaService, TransformRecipe,
 };
@@ -20,7 +20,7 @@ fn plan(
     input: DiskPath,
     output: DiskPath,
     recipe: TransformRecipe,
-) -> laravel_rust_ffmpeg::Result<ExportPlan> {
+) -> laravel_ffmpeg::Result<ExportPlan> {
     ExportPlan::for_operation(input, output, ExportOperation::Transform { recipe })
 }
 

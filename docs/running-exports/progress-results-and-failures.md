@@ -52,7 +52,7 @@ Event::listen(ExportProgress::class, function (ExportProgress $event) {
 
 ```rust [Laravel Rust]
 use laravel::event::Event;
-use laravel_rust_ffmpeg::laravel::{ExportEvent, ExportState};
+use laravel_ffmpeg::laravel::{ExportEvent, ExportState};
 
 async fn log_progress(event: Event<ExportEvent>) {
     if let ExportState::Progress(progress) = &event.state {
@@ -203,7 +203,7 @@ FFMpeg::disk('streams')
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::streaming::HlsPlaylist;
+use laravel_ffmpeg::streaming::HlsPlaylist;
 
 let playlist = HlsPlaylist::new("storage/streams", "lesson/master.m3u8")?;
 // exclusive_paths contains application-approved object keys relative to storage/streams.

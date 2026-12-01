@@ -1,13 +1,13 @@
 #![cfg(feature = "laravel")]
 use ::laravel::config::{Env, filesystems::LocalDisk};
 use ::laravel::{Application, Result, storage};
-use laravel_rust_ffmpeg::laravel::composition_recipe::{
+use laravel_ffmpeg::laravel::composition_recipe::{
     CompositionJob, CompositionOutput, CompositionPlan, Overlay, Resource, ResourceFilter,
 };
-use laravel_rust_ffmpeg::laravel::{
+use laravel_ffmpeg::laravel::{
     DiskPath, DiskPublicationError, FfmpegServiceProvider, JobResult, LaravelConfig, MediaService,
 };
-use laravel_rust_ffmpeg::{
+use laravel_ffmpeg::{
     Ffmpeg,
     export::{Output, OutputRecipe},
 };
@@ -106,7 +106,7 @@ async fn queue_encodes_two_inputs_and_writes_two_independent_disk_destinations()
         let v = service.open(&video).await?.media;
         let a = service.open(&audio).await?.media;
         let (v, a) = ::laravel::task::spawn_blocking(move || {
-            Ok::<_, laravel_rust_ffmpeg::Error>((v.probe()?, a.probe()?))
+            Ok::<_, laravel_ffmpeg::Error>((v.probe()?, a.probe()?))
         })
         .await??;
         assert_eq!(v.video().unwrap().width(), Some(120));

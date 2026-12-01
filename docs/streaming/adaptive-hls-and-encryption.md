@@ -35,8 +35,8 @@ $result->files()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{ExportResult, Media, Result};
-use laravel_rust_ffmpeg::streaming::{Encryption, HlsPaths, HlsVariant};
+use laravel_ffmpeg::{ExportResult, Media, Result};
+use laravel_ffmpeg::streaming::{Encryption, HlsPaths, HlsVariant};
 use std::path::Path;
 
 fn publish_lesson(
@@ -102,7 +102,7 @@ $result = $media->hls()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::streaming::HlsVariant;
+use laravel_ffmpeg::streaming::HlsVariant;
 
 let high = HlsVariant::new("720p", 2_500_000)
     .height(720)
@@ -148,7 +148,7 @@ $result = $media->hls()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{export::Watermark, streaming::HlsVariant};
+use laravel_ffmpeg::{export::Watermark, streaming::HlsVariant};
 
 let animated = media.engine.open("assets/badge.gif");
 let position = Watermark::default()
@@ -177,7 +177,7 @@ $lesson->hls_playback = $result->playbackForVariants(['720p'])
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::streaming::Presentation;
+use laravel_ffmpeg::streaming::Presentation;
 
 let selected = Presentation::open("streams/animated/master.m3u8")?
     .select_variants(&["720p"])?;
@@ -221,7 +221,7 @@ $media->hls()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::streaming::HlsVariant;
+use laravel_ffmpeg::streaming::HlsVariant;
 
 let high = HlsVariant::new("720p", 2_500_000)
     .height(720);

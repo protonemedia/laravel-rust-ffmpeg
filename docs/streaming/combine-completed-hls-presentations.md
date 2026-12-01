@@ -24,7 +24,7 @@ $lesson->hls_playback = $merged->playback()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::streaming::{merge_hls, Presentation};
+use laravel_ffmpeg::streaming::{merge_hls, Presentation};
 use std::path::Path;
 
 let releases = Path::new("streams/lessons/42");

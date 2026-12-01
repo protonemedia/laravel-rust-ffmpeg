@@ -43,7 +43,7 @@ $media->gif(width: 480, frameRate: 12, loop: true)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 ffmpeg.execute(source, &DiskPath::new("images", "preview.gif")?, |media, target| {
     media.gif(480, 12.0).loops(0)

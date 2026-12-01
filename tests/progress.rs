@@ -1,4 +1,4 @@
-use laravel_rust_ffmpeg::{Error, Ffmpeg, Progress, ProgressPhase, Result};
+use laravel_ffmpeg::{Error, Ffmpeg, Progress, ProgressPhase, Result};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -142,7 +142,7 @@ fn duration_probes_only_run_for_local_inputs_with_an_observer() -> Result<()> {
 
 #[test]
 fn adaptive_hls_reports_each_variant_and_encoding_pass() -> Result<()> {
-    use laravel_rust_ffmpeg::streaming::HlsVariant;
+    use laravel_ffmpeg::streaming::HlsVariant;
 
     let dir = tempfile::tempdir()?;
     let input = fixture(dir.path())?;
@@ -175,7 +175,7 @@ fn adaptive_hls_reports_each_variant_and_encoding_pass() -> Result<()> {
 #[cfg(unix)]
 mod records {
     use super::*;
-    use laravel_rust_ffmpeg::Config;
+    use laravel_ffmpeg::Config;
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 

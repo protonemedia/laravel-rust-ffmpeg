@@ -32,7 +32,7 @@ $result->actualMode(); // FFmpeg can fall back to dynamic normalization.
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let output = DiskPath::new("audio", "normalized.wav")?;
 let result = ffmpeg.normalize_loudness(source, &output, |loudness| {

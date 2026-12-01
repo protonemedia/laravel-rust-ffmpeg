@@ -19,7 +19,7 @@ $result = FFMpeg::open('lesson.mov')
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::Ffmpeg;
 
 let result = Ffmpeg::from_default("lesson.mov")?
     .video("libx264").crf(23.0)
@@ -49,7 +49,7 @@ $result = $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::Ffmpeg;
 
 let result = Ffmpeg::from_disk("uploads", "lesson.mov")?
     .video("libx264").crf(23.0).preset("medium")
@@ -148,7 +148,7 @@ FFMpeg::disk('streams')
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::Ffmpeg;
 
 let variant = Ffmpeg::default().open("streams/lessons/42/720p/index.m3u8");
 variant.export()
@@ -278,7 +278,7 @@ $media->export()
 ```rust [Laravel Rust]
 media.export()
     .video("libx264").audio("aac")
-    .clip(laravel_rust_ffmpeg::export::timecode("00:00:12.500")?, Some(8.0))
+    .clip(laravel_ffmpeg::export::timecode("00:00:12.500")?, Some(8.0))
     .save("accurate.mp4")?;
 ```
 
@@ -300,7 +300,7 @@ $media->export()
 ```rust [Laravel Rust]
 media.export()
     .video("copy").audio("copy")
-    .clip_with_seek(12.5, Some(8.0), laravel_rust_ffmpeg::export::Seek::Keyframe)
+    .clip_with_seek(12.5, Some(8.0), laravel_ffmpeg::export::Seek::Keyframe)
     .save("keyframe.mkv")?;
 ```
 

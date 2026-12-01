@@ -25,7 +25,7 @@ $result = $session->run('live/unique-session-id');
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{Ffmpeg, Result};
+use laravel_ffmpeg::{Ffmpeg, Result};
 use std::path::Path;
 use std::time::Duration;
 
@@ -71,7 +71,7 @@ $result = $media->liveHls(segmentDuration: 2, window: 6)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::{Media, Result};
+use laravel_ffmpeg::{Media, Result};
 
 fn replay_file(media: &Media) -> Result<()> {
     media.live_hls(2.0, 6).run("videos/live/another-session-id")?;

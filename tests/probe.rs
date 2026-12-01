@@ -1,4 +1,4 @@
-use laravel_rust_ffmpeg::{Config, Ffmpeg, ProbeResult, Result};
+use laravel_ffmpeg::{Config, Ffmpeg, ProbeResult, Result};
 use serde_json::{Value, json};
 
 #[test]
@@ -207,7 +207,7 @@ fn real_doctor_checks_both_executables_and_workspace() -> Result<()> {
 #[cfg(unix)]
 mod controlled {
     use super::*;
-    use laravel_rust_ffmpeg::{Error, Media, probe::ProbeCache};
+    use laravel_ffmpeg::{Error, Media, probe::ProbeCache};
     use std::{
         fs,
         os::unix::fs::PermissionsExt,

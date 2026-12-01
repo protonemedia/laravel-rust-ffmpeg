@@ -21,7 +21,7 @@ return [
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::laravel::LaravelConfig;
+use laravel_ffmpeg::laravel::LaravelConfig;
 
 let app = app.with_config(|config, _| {
     config.section_mut::<LaravelConfig>().engine.restrict_options = false;

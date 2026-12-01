@@ -33,11 +33,11 @@ $media->export()
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::Output;
-use laravel_rust_ffmpeg::laravel::composition_recipe::{
+use laravel_ffmpeg::export::Output;
+use laravel_ffmpeg::laravel::composition_recipe::{
     CompositionPlan, Resource, ResourceFilter,
 };
-use laravel_rust_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::laravel::DiskPath;
 
 let look = DiskPath::new("assets", "looks/grade.cube")?;
 let mut plan = CompositionPlan::new(source.clone())
@@ -99,8 +99,8 @@ $result = $export
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::Output;
-use laravel_rust_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan};
+use laravel_ffmpeg::export::Output;
+use laravel_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan};
 
 let full = Output::default().video("libx264").audio("copy")
     .to_disk("videos", "full.mp4")?

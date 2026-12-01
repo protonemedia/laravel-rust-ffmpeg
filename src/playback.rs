@@ -10,7 +10,7 @@
 //! ```no_run
 //! use std::{sync::Arc, time::Duration};
 //! use laravel::{Application, Result, http::Request};
-//! use laravel_rust_ffmpeg::{playback::{self, PlaybackInventory, PlaybackSource}, streaming::Presentation};
+//! use laravel_ffmpeg::{playback::{self, PlaybackInventory, PlaybackSource}, streaming::Presentation};
 //!
 //! struct Library(Arc<PlaybackInventory>);
 //!
@@ -130,9 +130,9 @@ impl<M: PlaybackModel> PlaybackSource for M {
 /// For an S3 disk, enable the Laravel framework's `s3` feature in the application.
 ///
 /// ```no_run
-/// use laravel_rust_ffmpeg::{laravel::DiskPath, playback::{DiskInventory, PlaybackInventory}};
+/// use laravel_ffmpeg::{laravel::DiskPath, playback::{DiskInventory, PlaybackInventory}};
 ///
-/// # fn restore(master: DiskPath, presentation_json: &str) -> laravel_rust_ffmpeg::Result<()> {
+/// # fn restore(master: DiskPath, presentation_json: &str) -> laravel_ffmpeg::Result<()> {
 /// // When publishing a local export, retain its Presentation::inventory() JSON.
 /// let mut descriptor = DiskInventory::new(master, presentation_json)?;
 /// descriptor.locations.insert("keys/0.key".into(), DiskPath::new("keys", "lesson/v1/k0")?);

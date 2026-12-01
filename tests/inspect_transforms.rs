@@ -1,5 +1,5 @@
-use laravel_rust_ffmpeg::transforms::{Fit, FrameSampling, TransformInspection};
-use laravel_rust_ffmpeg::{Config, Error, Ffmpeg, ProcessSummary, Progress, ProgressPhase, Result};
+use laravel_ffmpeg::transforms::{Fit, FrameSampling, TransformInspection};
+use laravel_ffmpeg::{Config, Error, Ffmpeg, ProcessSummary, Progress, ProgressPhase, Result};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};

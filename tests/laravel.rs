@@ -7,12 +7,12 @@ use laravel::stream::TryStreamExt;
 use laravel::testing::{MakesConsoleRequests, RunsJobs};
 use laravel::time::ToSpan;
 use laravel::{Result, db, event, storage};
-use laravel_rust_ffmpeg::export::OutputRecipe;
-use laravel_rust_ffmpeg::laravel::{
+use laravel_ffmpeg::export::OutputRecipe;
+use laravel_ffmpeg::laravel::{
     DiskPath, DiskPublicationError, ExportEvent, ExportJob, ExportOperation, ExportPlan,
     ExportState, FfmpegServiceProvider, JobResult, LaravelConfig, MediaService, VideoRendition,
 };
-use laravel_rust_ffmpeg::{ArtifactRole, ExportResult, Ffmpeg};
+use laravel_ffmpeg::{ArtifactRole, ExportResult, Ffmpeg};
 use serde_json::json;
 use std::fs;
 use std::path::Path;
@@ -467,7 +467,7 @@ async fn generated_bundles_publish_playable_child_paths_with_events_disabled() -
                     .playback
                     .expect("HLS receipt must retain its playback inventory");
                 assert_eq!(descriptor.master, entry);
-                laravel_rust_ffmpeg::playback::PlaybackInventory::from_disk(descriptor)?;
+                laravel_ffmpeg::playback::PlaybackInventory::from_disk(descriptor)?;
             } else {
                 assert!(result.playback.is_none());
             }
@@ -537,7 +537,7 @@ async fn dropping_a_worker_stops_its_running_ffmpeg_with_events_disabled() -> Re
                         started.send(()).unwrap();
                         let result = media.engine.run(&args);
                         stopped
-                            .send(matches!(result, Err(laravel_rust_ffmpeg::Error::Cancelled)))
+                            .send(matches!(result, Err(laravel_ffmpeg::Error::Cancelled)))
                             .unwrap();
                         result?;
                         Ok(ExportResult::new(Vec::new()))
@@ -916,7 +916,7 @@ async fn generated_file_helpers_resolve_the_registered_disk_and_delete_only_the_
 
 #[tokio::test]
 async fn legacy_disk_receipts_list_and_delete_their_recorded_files() -> Result<()> {
-    use laravel_rust_ffmpeg::laravel::DiskExportResult;
+    use laravel_ffmpeg::laravel::DiskExportResult;
 
     let root = tempfile::tempdir()?;
     application(root.path(), false)

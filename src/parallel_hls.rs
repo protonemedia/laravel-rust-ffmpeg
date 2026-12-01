@@ -15,7 +15,7 @@
 //! The owned inventory contains the physical key locations for cleanup.
 //!
 //! ```no_run
-//! # use laravel_rust_ffmpeg::{laravel::DiskPath, parallel_hls::ParallelHls, streaming::HlsVariant};
+//! # use laravel_ffmpeg::{laravel::DiskPath, parallel_hls::ParallelHls, streaming::HlsVariant};
 //! # async fn example() -> laravel::Result<()> {
 //! let queued = ParallelHls::new(DiskPath::new("uploads", "lesson.mp4")?,
 //!     DiskPath::new("media", "lessons/master.m3u8")?, 4.0)
@@ -868,7 +868,8 @@ struct ParallelBatchFinished {
     export: Sealed<ParallelExport>,
 }
 
-#[callback]
+// Laravel stores this name in the batch when it is dispatched.
+#[callback(name = "laravel_rust_ffmpeg::parallel_hls::ParallelBatchFinished")]
 impl ParallelBatchFinished {
     async fn finally(self, batch: &Batch) -> Result<()> {
         if (batch.is_cancelled() || batch.has_failures())

@@ -11,9 +11,9 @@ use ::laravel::http::{Method, Request};
 use ::laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
 use ::laravel::time::{Timestamp, ToSpan};
 use ::laravel::{Application, Result, abort_unless};
-use laravel_rust_ffmpeg::laravel::DiskPath;
-use laravel_rust_ffmpeg::playback::{self, DiskInventory, PlaybackInventory, PlaybackSource};
-use laravel_rust_ffmpeg::streaming::Presentation;
+use laravel_ffmpeg::laravel::DiskPath;
+use laravel_ffmpeg::playback::{self, DiskInventory, PlaybackInventory, PlaybackSource};
+use laravel_ffmpeg::streaming::Presentation;
 use tempfile::TempDir;
 use url::Url;
 

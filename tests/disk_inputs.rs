@@ -8,7 +8,7 @@ use laravel::{
     testing::MakesHttpRequests,
     validation::Valid,
 };
-use laravel_rust_ffmpeg::{
+use laravel_ffmpeg::{
     Ffmpeg,
     laravel::{DiskPath, FfmpegServiceProvider, MediaService},
 };

@@ -20,7 +20,7 @@ $result = FFMpeg::open('lessons/original.mp4')
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::Ffmpeg;
+use laravel_ffmpeg::Ffmpeg;
 
 let result = Ffmpeg::from_default("lessons/original.mp4")?
     .width(1280)

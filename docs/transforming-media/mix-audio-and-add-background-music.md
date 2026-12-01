@@ -26,7 +26,7 @@ $video->backgroundMusic($music)
 ```
 
 ```rust [Laravel Rust]
-use laravel_rust_ffmpeg::export::Track;
+use laravel_ffmpeg::export::Track;
 
 let engine = ffmpeg.engine().clone();
 let upload = upload.clone();

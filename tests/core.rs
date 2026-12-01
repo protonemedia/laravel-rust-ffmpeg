@@ -1,4 +1,4 @@
-use laravel_rust_ffmpeg::{Config, Error, Ffmpeg, Workspace};
+use laravel_ffmpeg::{Config, Error, Ffmpeg, Workspace};
 use std::fs;
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
