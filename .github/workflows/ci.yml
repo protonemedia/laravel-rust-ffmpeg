@@ -40,28 +40,37 @@ jobs:
             - name: Clippy without default features
               run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
 
-    msrv:
-        name: Minimum Rust version
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v7
-
-            - uses: dtolnay/rust-toolchain@1.99
-
-            - uses: Swatinem/rust-cache@v2
-              with:
-                  cache-on-failure: true
-
-            - name: Check
-              run: cargo check --locked --all-targets --all-features
+            - name: API documentation
+              run: cargo doc --locked --no-deps --all-features
+              env:
+                  RUSTDOCFLAGS: -D warnings
 
     test:
-        name: Tests
+        name: Tests (${{ matrix.name }})
         runs-on: ubuntu-26.04
+        env:
+            # rust-toolchain.toml selects stable, so the toolchain comes from the matrix.
+            RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - name: stable
+                      rust: stable
+                    - name: Rust 1.99
+                      rust: '1.99'
+                    - name: laravel-rust 0.1.0
+                      rust: stable
+                      dependencies: cargo update -p laravel-rust --precise 0.1.0
+                    - name: newest laravel-rust 0.1
+                      rust: stable
+                      dependencies: cargo update -p laravel-rust
         steps:
             - uses: actions/checkout@v7
 
-            - uses: dtolnay/rust-toolchain@stable
+            - uses: dtolnay/rust-toolchain@master
+              with:
+                  toolchain: ${{ matrix.rust }}
 
             - name: Cache FFmpeg
               uses: actions/cache@v6
@@ -74,8 +83,13 @@ jobs:
                   .github/scripts/install-ffmpeg "$RUNNER_TEMP/ffmpeg-9.0.2"
                   echo "$RUNNER_TEMP/ffmpeg-9.0.2/bin" >> "$GITHUB_PATH"
 
+            - name: Select laravel-rust version
+              if: matrix.dependencies
+              run: ${{ matrix.dependencies }}
+
             - uses: Swatinem/rust-cache@v2
               with:
+                  key: ${{ matrix.name }}
                   cache-on-failure: true
 
             - name: Test all features
@@ -83,6 +97,34 @@ jobs:
 
             - name: Test without default features
               run: cargo test --locked --no-default-features
+
+    package:
+        name: Package
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@stable
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - name: Package and build the crate
+              run: cargo package --locked
+
+    audit:
+        name: Security audit
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: taiki-e/install-action@v2
+              with:
+                  tool: cargo-audit
+
+            - name: Audit dependencies
+              run: cargo audit
 
     docs:
         name: Docs
