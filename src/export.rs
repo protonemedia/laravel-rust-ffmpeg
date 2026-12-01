@@ -110,6 +110,24 @@ pub struct Composition {
     cancellation: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
+impl std::fmt::Debug for Composition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Composition")
+            .field("inputs", &self.inputs)
+            .field("outputs", &self.outputs)
+            .field("graph", &self.graph)
+            .field("watermarks", &self.watermarks)
+            .field("cover", &self.cover)
+            .field("global", &self.global)
+            .field("two_pass", &self.two_pass)
+            .field("resources", &self.resources)
+            .field("timeout", &self.timeout)
+            .field("idle_timeout", &self.idle_timeout)
+            .field("cancellation", &self.cancellation.is_some())
+            .finish()
+    }
+}
+
 pub type Export = Output<Composition>;
 
 impl Default for Output {

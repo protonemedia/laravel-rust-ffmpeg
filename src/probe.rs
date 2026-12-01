@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 /// An application-owned, in-memory cache of complete probe snapshots.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct ProbeCache {
     entries: HashMap<(u64, bool, String), (Instant, ProbeResult)>,
 }

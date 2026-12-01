@@ -99,25 +99,30 @@ impl CompositionOutput {
             filters: vec![],
         }
     }
+    #[must_use]
     pub fn map(mut self, spec: impl Into<String>) -> Self {
         self.maps.push(spec.into());
         self
     }
+    #[must_use]
     pub fn metadata_from(mut self, source: Option<usize>) -> Self {
         self.metadata = source.map_or(SourceSelection::Omit, SourceSelection::Input);
         self
     }
+    #[must_use]
     pub fn chapters_from(mut self, source: Option<usize>) -> Self {
         self.chapters = source.map_or(SourceSelection::Omit, SourceSelection::Input);
         self
     }
     /// Apply a resource filter before the output recipe's filters, in registration order.
+    #[must_use]
     pub fn before_filters(mut self, filter: ResourceFilter) -> Self {
         self.before_filters.push(filter);
         self
     }
 
     /// Apply a resource filter after the output recipe's filters, in registration order.
+    #[must_use]
     pub fn filter(mut self, filter: ResourceFilter) -> Self {
         self.filters.push(filter);
         self
@@ -248,14 +253,17 @@ impl CompositionPlan {
             cover: None,
         })
     }
+    #[must_use]
     pub fn input(mut self, input: DiskPath) -> Self {
         self.0.inputs.push(input);
         self
     }
+    #[must_use]
     pub fn output(mut self, output: CompositionOutput) -> Self {
         self.0.outputs.push(output);
         self
     }
+    #[must_use]
     pub fn filter_complex(mut self, graph: impl Into<String>) -> Self {
         self.0.graph.push(graph.into());
         self
@@ -266,6 +274,7 @@ impl CompositionPlan {
         }
         Ok(self)
     }
+    #[must_use]
     pub fn watermark(mut self, overlay: Overlay) -> Self {
         self.0.overlays.push(overlay);
         self

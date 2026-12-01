@@ -2,6 +2,7 @@ use super::*;
 use crate::{ProbeResult, Stream};
 use serde_json::Value;
 
+#[derive(Debug)]
 pub struct Gif<'a> {
     media: &'a Media,
     width: u32,
@@ -13,14 +14,17 @@ pub struct Gif<'a> {
 impl Gif<'_> {
     geometry!(processing.filters);
     /// Set -1 to play once, 0 to loop forever, or a positive repetition count.
+    #[must_use]
     pub fn loops(mut self, count: i32) -> Self {
         self.loop_count = count;
         self
     }
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.processing.clip = Some(Clip { start, duration });
         self
     }
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.processing.filters.push(filter.into());
         self
@@ -135,6 +139,7 @@ impl Gif<'_> {
     }
 }
 
+#[derive(Debug)]
 pub struct Still<'a> {
     media: &'a Media,
     duration: f64,
@@ -145,14 +150,17 @@ pub struct Still<'a> {
 
 impl Still<'_> {
     geometry!(filters);
+    #[must_use]
     pub fn video_codec(mut self, codec: impl Into<String>) -> Self {
         self.video_encoder = self.video_encoder.codec(codec);
         self
     }
+    #[must_use]
     pub fn video_settings(mut self, settings: Track) -> Self {
         self.video_encoder = settings;
         self
     }
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.filters.push(filter.into());
         self
@@ -278,7 +286,7 @@ fn protect_composition_input(files: Files, media: &Media, dest: &Path) -> Result
     Ok(())
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Encoders {
     video: Track,
     audio: Track,
@@ -329,12 +337,13 @@ impl Encoders {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 enum SelectedTrack {
     Video(usize),
     Audio(usize),
 }
 
+#[derive(Debug)]
 pub struct Speed<'a> {
     media: &'a Media,
     factor: f64,
@@ -349,47 +358,58 @@ pub struct Speed<'a> {
 impl Speed<'_> {
     geometry!(video_filters);
     /// Select a motion video by ordinal. Explicit maps preserve call order.
+    #[must_use]
     pub fn map_video(mut self, track: usize) -> Self {
         self.selection.push(SelectedTrack::Video(track));
         self
     }
     /// Select an audio track by ordinal. This replaces the automatic first-track selection.
+    #[must_use]
     pub fn map_audio(mut self, track: usize) -> Self {
         self.selection.push(SelectedTrack::Audio(track));
         self
     }
+    #[must_use]
     pub fn without_video(mut self) -> Self {
         self.omit_video = true;
         self
     }
+    #[must_use]
     pub fn without_audio(mut self) -> Self {
         self.omit_audio = true;
         self
     }
+    #[must_use]
     pub fn audio_filter(mut self, filter: impl Into<String>) -> Self {
         self.audio_filters.push(filter.into());
         self
     }
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.video_filters.push(filter.into());
         self
     }
+    #[must_use]
     pub fn video_codec(mut self, codec: impl Into<String>) -> Self {
         self.codecs.video = self.codecs.video.codec(codec);
         self
     }
+    #[must_use]
     pub fn audio_codec(mut self, codec: impl Into<String>) -> Self {
         self.codecs.audio = self.codecs.audio.codec(codec);
         self
     }
+    #[must_use]
     pub fn video_settings(mut self, settings: Track) -> Self {
         self.codecs.video = settings;
         self
     }
+    #[must_use]
     pub fn audio_settings(mut self, settings: Track) -> Self {
         self.codecs.audio = settings;
         self
     }
+    #[must_use]
     pub fn two_pass(mut self, bitrate: impl Into<String>) -> Self {
         self.codecs.two_pass = true;
         self.codecs.video = self.codecs.video.bitrate(bitrate.into());
@@ -547,6 +567,7 @@ impl Speed<'_> {
     }
 }
 
+#[derive(Debug)]
 pub struct AudioMix<'a> {
     media: &'a Media,
     added: &'a Media,
@@ -572,57 +593,70 @@ struct MixSources {
 impl AudioMix<'_> {
     geometry!(video_filters);
     /// Gain to apply to the added track before mixing.
+    #[must_use]
     pub fn added_volume(mut self, volume: f64) -> Self {
         self.volume = volume;
         self
     }
     /// Apply a gain to the mixed result, in filter registration order.
+    #[must_use]
     pub fn volume(mut self, volume: f64) -> Self {
         if !volume.is_finite() || volume < 0.0 {
             self.filters.invalid = Some("Volume must be nonnegative and finite".into());
         }
         self.audio_filter(format!("volume={volume}"))
     }
+    #[must_use]
     pub fn original_volume(mut self, volume: f64) -> Self {
         self.original = volume;
         self
     }
+    #[must_use]
     pub fn normalize(mut self, enabled: bool) -> Self {
         self.normalize = enabled;
         self
     }
+    #[must_use]
     pub fn at(mut self, offset: f64) -> Self {
         self.offset = offset;
         self
     }
+    #[must_use]
     pub fn repeat(mut self, enabled: bool) -> Self {
         self.loop_audio = enabled;
         self
     }
+    #[must_use]
     pub fn without_video(mut self) -> Self {
         self.omit_video = true;
         self
     }
+    #[must_use]
     pub fn audio_codec(mut self, codec: impl Into<String>) -> Self {
         self.audio_encoder = self.audio_encoder.codec(codec);
         self
     }
+    #[must_use]
     pub fn video_codec(mut self, codec: impl Into<String>) -> Self {
         self.video_encoder = self.video_encoder.codec(codec);
         self
     }
+    #[must_use]
     pub fn video_settings(mut self, settings: Track) -> Self {
         self.video_encoder = settings;
         self
     }
+    #[must_use]
     pub fn audio_settings(mut self, settings: Track) -> Self {
         self.audio_encoder = settings;
         self
     }
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.video_filters.push(filter.into());
         self
     }
+    #[must_use]
     pub fn audio_filter(mut self, filter: impl Into<String>) -> Self {
         self.filters.push(filter.into());
         self
@@ -740,7 +774,7 @@ impl AudioMix<'_> {
             "-map_chapters",
             "0",
             "-t",
-            &duration.to_string(),
+            &duration,
         ]));
         args.extend(encoder_args(&self.audio_encoder, "a", true)?);
         args.push(files.output(dest)?);
@@ -818,6 +852,7 @@ pub enum Fit {
     Stretch,
 }
 
+#[derive(Debug)]
 pub struct Concat<'a> {
     media: &'a Media,
     following: &'a [Media],
@@ -828,6 +863,7 @@ pub struct Concat<'a> {
 }
 
 impl Concat<'_> {
+    #[must_use]
     pub fn conform_video(
         mut self,
         width: u32,
@@ -838,30 +874,37 @@ impl Concat<'_> {
         self.video = Some((width, height, frame_rate.to_string(), fit));
         self
     }
+    #[must_use]
     pub fn conform_audio(mut self, rate: u32, channels: u8, source_channel: Option<u32>) -> Self {
         self.audio = Some((rate, channels, source_channel));
         self
     }
+    #[must_use]
     pub fn without_audio(mut self) -> Self {
         self.omit_audio = true;
         self
     }
+    #[must_use]
     pub fn video_codec(mut self, codec: impl Into<String>) -> Self {
         self.codecs.video = self.codecs.video.codec(codec);
         self
     }
+    #[must_use]
     pub fn audio_codec(mut self, codec: impl Into<String>) -> Self {
         self.codecs.audio = self.codecs.audio.codec(codec);
         self
     }
+    #[must_use]
     pub fn video_settings(mut self, settings: Track) -> Self {
         self.codecs.video = settings;
         self
     }
+    #[must_use]
     pub fn audio_settings(mut self, settings: Track) -> Self {
         self.codecs.audio = settings;
         self
     }
+    #[must_use]
     pub fn two_pass(mut self, bitrate: impl Into<String>) -> Self {
         self.codecs.two_pass = true;
         self.codecs.video = self.codecs.video.bitrate(bitrate.into());

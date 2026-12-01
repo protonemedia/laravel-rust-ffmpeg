@@ -14,7 +14,7 @@ pub struct QueryBounds {
     pub timeout: f64,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Mode {
     Streams,
     Packets,
@@ -22,7 +22,7 @@ enum Mode {
     Keyframes,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 enum Interval {
     Seconds(f64),
     Packets(u32),
@@ -54,7 +54,7 @@ fn valid_field(field: &str) -> bool {
 }
 
 /// A lazy FFprobe query. Build the selector and limits, then execute with `get`.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct ProbeQuery {
     media: Media,
     selector: Option<String>,
@@ -84,12 +84,14 @@ impl ProbeQuery {
         }
     }
 
+    #[must_use]
     pub fn select_streams(mut self, selector: impl Into<String>) -> Self {
         self.selector = Some(selector.into());
         self
     }
 
     /// Replace the selected sections and their field names.
+    #[must_use]
     pub fn entries<K, V, S>(mut self, entries: impl IntoIterator<Item = (K, V)>) -> Self
     where
         K: AsRef<str>,
@@ -110,48 +112,57 @@ impl ProbeQuery {
         self
     }
 
+    #[must_use]
     pub fn packets(mut self) -> Self {
         self.mode = Mode::Packets;
         self
     }
 
+    #[must_use]
     pub fn frames(mut self) -> Self {
         self.mode = Mode::Frames;
         self
     }
 
+    #[must_use]
     pub fn keyframes(mut self) -> Self {
         self.mode = Mode::Keyframes;
         self
     }
 
+    #[must_use]
     pub fn count_frames(mut self) -> Self {
         self.count_frames = true;
         self
     }
 
+    #[must_use]
     pub fn count_packets(mut self) -> Self {
         self.count_packets = true;
         self
     }
 
+    #[must_use]
     pub fn read_interval(mut self, start: f64, duration: f64) -> Self {
         self.start = start;
         self.interval = Interval::Seconds(duration);
         self
     }
 
+    #[must_use]
     pub fn read_packets(self, count: u32) -> Self {
         self.read_packets_from(count, 0.0)
     }
 
     /// Bound demuxed packets, which may differ from the number of decoded frames.
+    #[must_use]
     pub fn read_packets_from(mut self, count: u32, start: f64) -> Self {
         self.start = start;
         self.interval = Interval::Packets(count);
         self
     }
 
+    #[must_use]
     pub fn limits(mut self, output_bytes: usize, timeout_seconds: f64) -> Self {
         self.output_bytes = output_bytes;
         self.timeout = timeout_seconds;

@@ -21,12 +21,14 @@ pub struct MediaResource {
     pub kind: ResourceKind,
 }
 
+#[derive(Debug)]
 pub enum PlaybackBody {
     Playlist(String),
     Stream(std::io::Take<File>),
     Empty,
 }
 
+#[derive(Debug)]
 pub struct PlaybackResponse {
     pub status: u16,
     pub content_type: &'static str,
@@ -888,6 +890,7 @@ pub(super) fn stream_attributes(list: &str) -> Result<Vec<String>> {
 }
 
 /// Original URI context provided to a raw HLS playlist resolver.
+#[derive(Debug)]
 pub struct PlaylistReference<'a> {
     pub kind: ResourceKind,
     pub source: &'a str,
@@ -897,6 +900,7 @@ pub struct PlaylistReference<'a> {
 }
 
 /// Reopen existing playlists without loading the media, keys, or externally hosted playlists.
+#[derive(Debug)]
 pub struct HlsPlaylist {
     root: PathBuf,
     entry: String,

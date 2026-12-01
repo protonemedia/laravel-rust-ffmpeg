@@ -722,7 +722,7 @@ async fn encrypted_jobs_use_the_worker_policy_and_keep_plans_out_of_sqlite_paylo
             config
                 .database
                 .connections
-                .insert("primary".into(), ConnectionConfig::new(database.clone()));
+                .insert("primary".into(), ConnectionConfig::new(database));
         })
         .create();
     let retry_id = app.scope(queue_and_inspect_encrypted_exports).await?;

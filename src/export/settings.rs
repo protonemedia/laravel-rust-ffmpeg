@@ -18,27 +18,35 @@ pub struct Track {
     pub(crate) filters: Vec<String>,
 }
 impl Track {
+    #[must_use]
     pub fn codec(self, value: impl Into<String>) -> Self {
         self.set("c", value.into())
     }
+    #[must_use]
     pub fn bitrate(self, value: impl ToString) -> Self {
         self.set("b", value.to_string())
     }
+    #[must_use]
     pub fn crf(self, value: f64) -> Self {
         self.set("crf", value.to_string())
     }
+    #[must_use]
     pub fn preset(self, value: impl Into<String>) -> Self {
         self.set("preset", value.into())
     }
+    #[must_use]
     pub fn sample_rate(self, value: u32) -> Self {
         self.set("ar", value.to_string())
     }
+    #[must_use]
     pub fn channels(self, value: u32) -> Self {
         self.set("ac", value.to_string())
     }
+    #[must_use]
     pub fn option(self, name: &str, value: impl ToString) -> Self {
         self.set(name.trim_start_matches('-'), value.to_string())
     }
+    #[must_use]
     pub fn filter(mut self, expr: impl Into<String>) -> Self {
         self.filters.push(expr.into());
         self
@@ -184,27 +192,33 @@ impl Default for Watermark {
     }
 }
 impl Watermark {
+    #[must_use]
     pub fn left(mut self, margin: u32) -> Self {
         self.x = margin.to_string();
         self
     }
+    #[must_use]
     pub fn right(mut self, margin: u32) -> Self {
         self.x = format!("main_w-overlay_w-{margin}");
         self
     }
+    #[must_use]
     pub fn top(mut self, margin: u32) -> Self {
         self.y = margin.to_string();
         self
     }
+    #[must_use]
     pub fn bottom(mut self, margin: u32) -> Self {
         self.y = format!("main_h-overlay_h-{margin}");
         self
     }
+    #[must_use]
     pub fn center(mut self) -> Self {
         self.x = "(main_w-overlay_w)/2".into();
         self.y = "(main_h-overlay_h)/2".into();
         self
     }
+    #[must_use]
     pub fn size(mut self, w: Option<u32>, h: Option<u32>) -> Self {
         self.invalid |= (w.is_none() && h.is_none()) || w == Some(0) || h == Some(0);
         self.filters.push(format!(
@@ -214,42 +228,51 @@ impl Watermark {
         ));
         self
     }
+    #[must_use]
     pub fn opacity(mut self, value: f64) -> Self {
         self.invalid |= !(0.0..=1.0).contains(&value);
         self.filters
             .push(format!("format=rgba,colorchannelmixer=aa={value}"));
         self
     }
+    #[must_use]
     pub fn looping(mut self, yes: bool) -> Self {
         self.looping = yes;
         self
     }
+    #[must_use]
     pub fn grayscale(mut self) -> Self {
         self.filters.push("hue=s=0".into());
         self
     }
+    #[must_use]
     pub fn flip_horizontally(mut self) -> Self {
         self.filters.push("hflip".into());
         self
     }
+    #[must_use]
     pub fn flip_vertically(mut self) -> Self {
         self.filters.push("vflip".into());
         self
     }
+    #[must_use]
     pub fn blur(mut self, radius: u32) -> Self {
         self.filters.push(format!("gblur=sigma={radius}"));
         self
     }
+    #[must_use]
     pub fn sharpen(mut self, amount: f64) -> Self {
         self.invalid |= !amount.is_finite();
         self.filters.push(format!("unsharp=5:5:{amount}"));
         self
     }
+    #[must_use]
     pub fn crop(mut self, w: u32, h: u32, x: u32, y: u32) -> Self {
         self.invalid |= w == 0 || h == 0;
         self.filters.push(format!("crop={w}:{h}:{x}:{y}"));
         self
     }
+    #[must_use]
     pub fn rotate(mut self, degrees: f64) -> Self {
         self.invalid |= !degrees.is_finite();
         self.filters.push(format!(

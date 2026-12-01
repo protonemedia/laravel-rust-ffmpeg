@@ -269,7 +269,7 @@ fn filter_resources_are_private_and_can_live_under_quoted_paths() -> Result<()> 
     let root = dir.path().join("temp 'files' [x], and:more");
     std::fs::create_dir(&root)?;
     let source = fixture(dir.path())?;
-    let mut ff = source.engine.clone();
+    let mut ff = source.engine;
     ff.config.temporary_files_root = root.clone();
     let media = ff.open(dir.path().join("source.mkv"));
     let lut = dir.path().join("odd [lut],.cube");

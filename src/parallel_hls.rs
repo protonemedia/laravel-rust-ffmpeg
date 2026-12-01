@@ -50,7 +50,7 @@ use crate::streaming::{
 };
 use crate::{Error, Workspace};
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Encoding {
     inputs: Vec<DiskPath>,
     seconds: f64,
@@ -60,13 +60,14 @@ struct Encoding {
     clip: Option<(f64, f64)>,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Group {
     variants: Vec<HlsVariant>,
     renditions: Vec<Rendition>,
 }
 
 /// Serializable variants use the same maps, encoders, filters and bitrates as direct HLS exports.
+#[derive(Debug)]
 pub struct ParallelHls {
     encoding: Encoding,
     output: DiskPath,
@@ -95,50 +96,61 @@ impl ParallelHls {
         }
     }
 
+    #[must_use]
     pub fn variant(mut self, variant: HlsVariant) -> Self {
         self.tracks.variants.push(variant);
         self
     }
 
+    #[must_use]
     pub fn rendition(mut self, rendition: Rendition) -> Self {
         self.tracks.renditions.push(rendition);
         self
     }
 
+    #[must_use]
     pub fn add_input(mut self, input: DiskPath) -> Self {
         self.encoding.inputs.push(input);
         self
     }
 
+    #[must_use]
     pub fn fmp4(mut self) -> Self {
         self.encoding.fragmented = true;
         self
     }
+    #[must_use]
     pub fn two_pass(mut self) -> Self {
         self.encoding.two_pass = true;
         self
     }
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: f64) -> Self {
         self.encoding.clip = Some((start, duration));
         self
     }
+    #[must_use]
     pub fn encrypt(mut self) -> Self {
         self.encoding.encryption = Some(0);
         self
     }
     /// Store AES keys on a dedicated private Laravel disk. Defaults to the results disk.
+    #[must_use]
     pub fn key_disk(mut self, disk: impl Into<String>) -> Self {
         self.key_disk = Some(disk.into());
         self
     }
+    #[must_use]
     pub fn rotate_keys(mut self, segments: std::num::NonZeroUsize) -> Self {
         self.encoding.encryption = Some(segments.get());
         self
     }
+    #[must_use]
     pub fn on_connection(mut self, connection: impl Into<String>) -> Self {
         self.connection = Some(connection.into());
         self
     }
+    #[must_use]
     pub fn on_queue(mut self, queue: impl Into<String>) -> Self {
         self.queue = Some(queue.into());
         self
@@ -614,6 +626,7 @@ pub struct ParallelHlsFinished {
     pub result: ParallelHlsResult,
 }
 
+#[derive(Debug)]
 pub struct PendingParallelHls {
     plan: ParallelPlan,
     connection: Option<String>,
@@ -660,6 +673,7 @@ impl PendingParallelHls {
     }
 }
 
+#[derive(Debug)]
 pub struct DispatchedParallelHls {
     pub export: ParallelExport,
     pub first: queue::ChainDispatched,
@@ -763,12 +777,12 @@ async fn require_batch(id: BatchId) -> Result<Batch> {
         .ok_or_else(|| Error::invalid("Missing parallel HLS batch record").into())
 }
 
-#[derive(Queueable)]
+#[derive(Debug, Queueable)]
 pub struct ParallelHlsJob {
     plan: Sealed<ParallelPlan>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct ParallelPlan {
     export: ParallelExport,
     groups: Vec<Group>,
@@ -881,7 +895,7 @@ impl ParallelBatchFinished {
     }
 }
 
-#[derive(Queueable)]
+#[derive(Debug, Queueable)]
 pub struct EncodeHlsGroup {
     plan: Sealed<GroupPlan>,
 }
@@ -928,7 +942,7 @@ impl Job for EncodeHlsGroup {
     }
 }
 
-#[derive(Queueable)]
+#[derive(Debug, Queueable)]
 pub struct FinalizeParallelHls {
     export: Sealed<ParallelExport>,
 }

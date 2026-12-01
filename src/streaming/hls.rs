@@ -24,6 +24,16 @@ pub enum Encryption {
     RotateEvery(usize),
 }
 
+impl std::fmt::Debug for Encryption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Random => f.write_str("Random"),
+            Self::Fixed(_) => f.write_str("Fixed([redacted])"),
+            Self::RotateEvery(segments) => f.debug_tuple("RotateEvery").field(segments).finish(),
+        }
+    }
+}
+
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct HlsPaths {
     pub playlist: Option<String>,
@@ -33,16 +43,19 @@ pub struct HlsPaths {
 }
 
 impl HlsPaths {
+    #[must_use]
     pub fn playlist(mut self, path: impl Into<String>) -> Self {
         self.playlist = Some(path.into());
         self
     }
 
+    #[must_use]
     pub fn segments(mut self, pattern: impl Into<String>) -> Self {
         self.segments = Some(pattern.into());
         self
     }
 
+    #[must_use]
     pub fn init(mut self, path: impl Into<String>) -> Self {
         self.init = Some(path.into());
         self
@@ -74,6 +87,7 @@ pub struct HlsVariant {
 
 impl HlsVariant {
     /// Set generation-relative paths for this variant's playlist, segments, and initialization file.
+    #[must_use]
     pub fn paths(mut self, paths: HlsPaths) -> Self {
         self.paths = paths;
         self
@@ -101,36 +115,42 @@ impl HlsVariant {
         }
     }
     /// Select the video encoder for this variant.
+    #[must_use]
     pub fn video(mut self, codec: impl Into<String>) -> Self {
         self.video_codec = Some(codec.into());
         self
     }
 
     /// Select the audio encoder for an in-band audio track.
+    #[must_use]
     pub fn audio(mut self, codec: impl Into<String>) -> Self {
         self.audio_codec = Some(codec.into());
         self
     }
 
     /// Select the input video stream or filter graph label.
+    #[must_use]
     pub fn video_map(mut self, map: impl Into<String>) -> Self {
         self.video_map = map.into();
         self
     }
 
     /// Select the input audio stream or filter graph label.
+    #[must_use]
     pub fn audio_map(mut self, map: impl Into<String>) -> Self {
         self.audio_map = map.into();
         self
     }
 
     /// Set the video encoder's constant rate factor.
+    #[must_use]
     pub fn crf(mut self, value: f64) -> Self {
         self.video_settings = self.video_settings.crf(value);
         self
     }
 
     /// Set the video encoder's preset.
+    #[must_use]
     pub fn preset(mut self, value: impl Into<String>) -> Self {
         self.video_settings = self.video_settings.preset(value);
         self
@@ -162,12 +182,15 @@ impl HlsVariant {
             self.height = None;
         }
     }
+    #[must_use]
     pub fn resize(self, width: u32, height: u32) -> Self {
         self.scale_to(Some(width), Some(height))
     }
+    #[must_use]
     pub fn width(self, width: u32) -> Self {
         self.scale_to(Some(width), None)
     }
+    #[must_use]
     pub fn height(self, height: u32) -> Self {
         self.scale_to(None, Some(height))
     }
@@ -177,19 +200,23 @@ impl HlsVariant {
         self.height = height;
         self
     }
+    #[must_use]
     pub fn audio_group(mut self, group: impl Into<String>) -> Self {
         self.audio_group = Some(group.into());
         self.audio_codec = None;
         self
     }
+    #[must_use]
     pub fn subtitle_group(mut self, group: impl Into<String>) -> Self {
         self.subtitle_group = Some(group.into());
         self
     }
+    #[must_use]
     pub fn video_only(mut self) -> Self {
         self.audio_codec = None;
         self
     }
+    #[must_use]
     pub fn audio_only(mut self) -> Self {
         self.video_codec = None;
         self.audio_map = "0:a:0".into();
@@ -197,7 +224,7 @@ impl HlsVariant {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 enum Track {
     Audio,
     Subtitles,
@@ -211,7 +238,7 @@ impl Track {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Rendition {
     #[serde(default)]
     pub paths: HlsPaths,
@@ -228,17 +255,20 @@ pub struct Rendition {
 }
 impl Rendition {
     /// Set generation-relative paths for this rendition.
+    #[must_use]
     pub fn paths(mut self, paths: HlsPaths) -> Self {
         self.paths = paths;
         self
     }
 
+    #[must_use]
     pub fn language(mut self, language: impl Into<String>) -> Self {
         self.language = Some(language.into());
         self
     }
 
     /// Set the HLS DEFAULT attribute for this rendition within its group.
+    #[must_use]
     pub fn default_selection(mut self, enabled: bool) -> Self {
         self.default = enabled;
         self
@@ -321,6 +351,27 @@ pub struct HlsExport {
     kind: PlaylistType,
 }
 
+impl std::fmt::Debug for HlsExport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HlsExport")
+            .field("hook", &self.hook.is_some())
+            .field("media", &self.media)
+            .field("inputs", &self.inputs)
+            .field("seconds", &self.seconds)
+            .field("variants", &self.variants)
+            .field("renditions", &self.renditions)
+            .field("encryption", &self.encryption)
+            .field("fragmented", &self.fragmented)
+            .field("two_pass", &self.two_pass)
+            .field("clip", &self.clip)
+            .field("graph", &self.graph)
+            .field("marks", &self.marks)
+            .field("filters", &self.filters)
+            .field("kind", &self.kind)
+            .finish()
+    }
+}
+
 impl HlsExport {
     pub(super) fn new(media: Media, seconds: f64) -> Self {
         Self {
@@ -341,6 +392,7 @@ impl HlsExport {
         }
     }
     /// Add comments or non-resource metadata to finalized playlists.
+    #[must_use]
     pub fn playlist_using(
         mut self,
         hook: impl Fn(&str, &Path, Option<&str>) -> Result<String> + Send + Sync + 'static,
@@ -349,46 +401,57 @@ impl HlsExport {
         self
     }
 
+    #[must_use]
     pub fn variant(mut self, variant: HlsVariant) -> Self {
         self.variants.push(variant);
         self
     }
+    #[must_use]
     pub fn rendition(mut self, rendition: Rendition) -> Self {
         self.renditions.push(rendition);
         self
     }
+    #[must_use]
     pub fn add_input(mut self, input: Media) -> Self {
         self.inputs.push(input);
         self
     }
+    #[must_use]
     pub fn watermark(mut self, image: Media, position: Watermark) -> Self {
         self.marks.push((image, position));
         self
     }
+    #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
         self.filters.push(expression.into());
         self
     }
+    #[must_use]
     pub fn filter_complex(mut self, expression: impl Into<String>) -> Self {
         self.graph = Some(expression.into());
         self
     }
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: f64) -> Self {
         self.clip = Some((start, duration));
         self
     }
+    #[must_use]
     pub fn encrypt(mut self, encryption: Encryption) -> Self {
         self.encryption = Some(encryption);
         self
     }
+    #[must_use]
     pub fn fmp4(mut self) -> Self {
         self.fragmented = true;
         self
     }
+    #[must_use]
     pub fn two_pass(mut self) -> Self {
         self.two_pass = true;
         self
     }
+    #[must_use]
     pub fn playlist_type(mut self, kind: PlaylistType) -> Self {
         self.kind = kind;
         self

@@ -3,7 +3,7 @@ use crate::{Error, ExportResult, Media, ProgressPhase, Result, Workspace};
 use std::path::{Path, PathBuf};
 
 // Keep geometry identical on general exports and the builders that own a sampling or mixing graph.
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct FilterList {
     entries: Vec<String>,
     invalid: Option<String>,
@@ -35,64 +35,77 @@ impl FilterList {
 // Specialized graphs retain the same geometry methods and validation as a regular export.
 macro_rules! geometry {
     ($root:tt $(.$field:tt)*) => {
+        #[must_use]
         pub fn width(self, width: u32) -> Self {
             self.resize(Some(width), None)
         }
 
+        #[must_use]
         pub fn height(self, height: u32) -> Self {
             self.resize(None, Some(height))
         }
 
+        #[must_use]
         pub fn resize(mut self, width: impl Into<Option<u32>>, height: impl Into<Option<u32>>) -> Self {
             self.$root$(.$field)*.geometry(|output| output.resize(width.into(), height.into()));
             self
         }
 
+        #[must_use]
         pub fn contain(mut self, width: u32, height: u32, background: &str) -> Self {
             self.$root$(.$field)*.geometry(|output| output.contain(width, height, background));
             self
         }
 
+        #[must_use]
         pub fn cover(mut self, width: u32, height: u32) -> Self {
             self.$root$(.$field)*.geometry(|output| output.cover(width, height));
             self
         }
 
+        #[must_use]
         pub fn crop(mut self, width: u32, height: u32, x: Option<u32>, y: Option<u32>) -> Self {
             self.$root$(.$field)*.geometry(|output| output.crop(width, height, x, y));
             self
         }
 
+        #[must_use]
         pub fn pad(mut self, width: u32, height: u32, x: Option<u32>, y: Option<u32>, color: &str) -> Self {
             self.$root$(.$field)*.geometry(|output| output.pad(width, height, x, y, color));
             self
         }
 
+        #[must_use]
         pub fn rotate(mut self, degrees: i32) -> Self {
             self.$root$(.$field)*.geometry(|output| output.rotate(degrees));
             self
         }
 
+        #[must_use]
         pub fn frame_rate(mut self, rate: impl ToString) -> Self {
             self.$root$(.$field)*.geometry(|output| output.frame_rate(rate));
             self
         }
 
+        #[must_use]
         pub fn grayscale(mut self) -> Self {
             self.$root$(.$field)*.geometry(|output| output.grayscale());
             self
         }
 
+        #[must_use]
         pub fn flip_horizontally(mut self) -> Self {
             self.$root$(.$field)*.geometry(|output| output.flip_horizontally());
             self
         }
 
+        #[must_use]
         pub fn flip_vertically(mut self) -> Self {
             self.$root$(.$field)*.geometry(|output| output.flip_vertically());
             self
         }
 
+        #[must_use]
         pub fn deinterlace(mut self, mode: &str, parity: &str, only_interlaced: bool) -> Self {
             self.$root$(.$field)*.geometry(|output| output.deinterlace(mode, parity, only_interlaced));
             self
@@ -279,7 +292,7 @@ fn publish_media(
     publish(media, work, staged, dest)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 struct Clip {
     start: f64,
     duration: Option<f64>,
@@ -325,7 +338,7 @@ impl Clip {
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Processing {
     clip: Option<Clip>,
     filters: FilterList,

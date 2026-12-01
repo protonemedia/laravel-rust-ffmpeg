@@ -44,6 +44,7 @@ pub(super) fn image_dimensions(media: &Media, path: &Path, encoder: &str) -> Res
         .ok_or_else(|| Error::invalid("Encoded image has no dimensions"))
 }
 
+#[derive(Debug)]
 pub struct Frame<'a> {
     media: &'a Media,
     at: f64,
@@ -51,6 +52,7 @@ pub struct Frame<'a> {
 }
 
 impl Frame<'_> {
+    #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
         self.filters.push(expression.into());
         self
@@ -194,6 +196,20 @@ struct Board<'a> {
     sheet_url: Option<SheetUrl<'a>>,
 }
 
+impl std::fmt::Debug for Board<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Board")
+            .field("columns", &self.columns)
+            .field("rows", &self.rows)
+            .field("margin", &self.margin)
+            .field("padding", &self.padding)
+            .field("cues", &self.cues)
+            .field("sheet_url", &self.sheet_url.is_some())
+            .finish()
+    }
+}
+
+#[derive(Debug)]
 pub struct Frames<'a> {
     media: &'a Media,
     sampling: FrameSampling,
@@ -202,38 +218,46 @@ pub struct Frames<'a> {
     quality: Option<u8>,
 }
 
+#[derive(Debug)]
 pub struct Storyboard<'a>(Frames<'a>);
 
 impl<'a> Storyboard<'a> {
+    #[must_use]
     pub fn grid(mut self, columns: u32, rows: u32) -> Self {
         let board = self.0.board.as_mut().unwrap();
         board.columns = columns;
         board.rows = rows;
         self
     }
+    #[must_use]
     pub fn spacing(mut self, margin: u32, padding: u32) -> Self {
         let board = self.0.board.as_mut().unwrap();
         board.margin = margin;
         board.padding = padding;
         self
     }
+    #[must_use]
     pub fn vtt(mut self, dest: impl Into<PathBuf>) -> Self {
         self.0.board.as_mut().unwrap().cues = Some(dest.into());
         self
     }
+    #[must_use]
     pub fn sheet_url(mut self, f: impl Fn(&Path, usize) -> Result<String> + 'a) -> Self {
         self.0.board.as_mut().unwrap().sheet_url = Some(Box::new(f));
         self
     }
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.0 = self.0.clip(start, duration);
         self
     }
     geometry!(0.processing.filters);
+    #[must_use]
     pub fn quality(mut self, quality: u8) -> Self {
         self.0 = self.0.quality(quality);
         self
     }
+    #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
         self.0 = self.0.video_filter(expression);
         self
@@ -260,11 +284,13 @@ struct SequenceCommand {
 }
 
 impl Frames<'_> {
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.processing.clip = Some(Clip { start, duration });
         self
     }
 
+    #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
         self.processing.filters.push(expression.into());
         self
@@ -272,6 +298,7 @@ impl Frames<'_> {
 
     geometry!(processing.filters);
 
+    #[must_use]
     pub fn quality(mut self, quality: u8) -> Self {
         self.quality = Some(quality);
         self

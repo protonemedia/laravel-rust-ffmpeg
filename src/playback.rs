@@ -212,6 +212,16 @@ struct DiskFiles {
     locations: BTreeMap<String, DiskPath>,
 }
 
+impl std::fmt::Debug for PlaybackInventory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut names: Vec<_> = self.resources.keys().collect();
+        names.sort();
+        f.debug_struct("PlaybackInventory")
+            .field("resources", &names)
+            .finish_non_exhaustive()
+    }
+}
+
 impl PlaybackInventory {
     pub fn new(presentation: Presentation) -> Self {
         let resources = presentation

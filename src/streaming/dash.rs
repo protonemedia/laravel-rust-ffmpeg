@@ -54,19 +54,23 @@ impl DashRepresentation {
             ..Self::video(name, set, map, bitrate)
         }
     }
+    #[must_use]
     pub fn width(mut self, width: u32) -> Self {
         self.width = Some(width);
         self
     }
+    #[must_use]
     pub fn height(mut self, height: u32) -> Self {
         self.height = Some(height);
         self
     }
+    #[must_use]
     pub fn resize(self, width: u32, height: u32) -> Self {
         self.width(width).height(height)
     }
 }
 
+#[derive(Debug)]
 pub struct DashResult {
     pub files: ExportResult,
     pub manifest: PathBuf,
@@ -75,6 +79,7 @@ pub struct DashResult {
     pub adaptation_sets: BTreeMap<String, Vec<String>>,
 }
 
+#[derive(Debug)]
 pub struct DashExport {
     media: Media,
     inputs: Vec<Media>,
@@ -95,18 +100,22 @@ impl DashExport {
             clip: None,
         }
     }
+    #[must_use]
     pub fn add_input(mut self, input: Media) -> Self {
         self.inputs.push(input);
         self
     }
+    #[must_use]
     pub fn representation(mut self, representation: DashRepresentation) -> Self {
         self.reps.push(representation);
         self
     }
+    #[must_use]
     pub fn shared_hls(mut self, enabled: bool) -> Self {
         self.shared = enabled;
         self
     }
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: f64) -> Self {
         self.clip = Some((start, duration));
         self

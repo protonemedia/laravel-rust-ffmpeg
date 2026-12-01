@@ -41,7 +41,7 @@ pub struct LiveHls {
     callback: Option<Box<Callback>>,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct LiveStop(Arc<AtomicBool>);
 impl LiveStop {
     pub fn stop(&self) {
@@ -53,6 +53,23 @@ struct NamespaceLock(PathBuf);
 impl Drop for NamespaceLock {
     fn drop(&mut self) {
         let _ = fs::remove_dir(&self.0);
+    }
+}
+
+impl std::fmt::Debug for LiveHls {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveHls")
+            .field("media", &self.media)
+            .field("seconds", &self.seconds)
+            .field("window", &self.window)
+            .field("retries", &self.retries)
+            .field("delay", &self.delay)
+            .field("reconnect_eof", &self.reconnect_eof)
+            .field("timeout", &self.timeout)
+            .field("stopped", &self.stopped)
+            .field("cancel", &self.cancel.is_some())
+            .field("callback", &self.callback.is_some())
+            .finish()
     }
 }
 
@@ -71,16 +88,19 @@ impl LiveHls {
             callback: None,
         }
     }
+    #[must_use]
     pub fn retry(mut self, max: usize, delay: Duration, reconnect_on_eof: bool) -> Self {
         self.retries = max;
         self.delay = delay;
         self.reconnect_eof = reconnect_on_eof;
         self
     }
+    #[must_use]
     pub fn timeout(mut self, duration: Duration) -> Self {
         self.timeout = Some(duration);
         self
     }
+    #[must_use]
     pub fn on_publish(
         mut self,
         cb: impl Fn(&LiveResult) -> Result<()> + Send + Sync + 'static,
@@ -88,6 +108,7 @@ impl LiveHls {
         self.callback = Some(Box::new(cb));
         self
     }
+    #[must_use]
     pub fn cancel_when(mut self, cb: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.cancel = Some(Box::new(cb));
         self

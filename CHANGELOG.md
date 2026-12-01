@@ -6,6 +6,8 @@
 
 - Mark `Error` as `#[non_exhaustive]`. Add a wildcard arm to exhaustive matches on it.
 - Re-export `HeaderMap`, `HeaderName` and `HeaderValue` from the `http` crate instead of `reqwest`. They are the same types.
+- Implement `Debug` for every public type. Fixed encryption keys print as `[redacted]`.
+- Mark builder methods and constructors `#[must_use]`, so discarding a configured builder raises a warning.
 
 ## 0.1.0-beta.1
 

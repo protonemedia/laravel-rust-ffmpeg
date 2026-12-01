@@ -107,6 +107,7 @@ impl<P> ArtifactInventory<P> {
 }
 
 /// A view of a single encoded track. Shared keys remain accessible on the root inventory.
+#[derive(Debug)]
 pub struct HlsGroupFiles<'a, P> {
     inventory: &'a ArtifactInventory<P>,
     group: HlsGroup,

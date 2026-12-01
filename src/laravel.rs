@@ -198,6 +198,7 @@ impl<'de, T: DeserializeOwned> Deserialize<'de> for Sealed<T> {
     }
 }
 
+#[derive(Debug)]
 pub struct FfmpegServiceProvider;
 
 impl ServiceProvider for FfmpegServiceProvider {
@@ -744,6 +745,7 @@ impl TryFrom<PlanData> for ExportPlan {
 }
 
 /// Keeps the downloaded input alive and exposes its [`Media`] methods for probing and processing.
+#[derive(Debug)]
 pub struct StagedMedia {
     pub media: Media,
     workspace: Arc<Workspace>,

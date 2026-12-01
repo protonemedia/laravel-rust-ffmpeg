@@ -249,6 +249,7 @@ impl Ffmpeg {
         }
     }
 
+    #[must_use]
     pub fn on_progress(mut self, callback: impl Fn(&Progress) + Send + Sync + 'static) -> Self {
         self.progress = Some(Arc::new(callback));
         self
@@ -298,6 +299,7 @@ impl Ffmpeg {
     }
 
     /// Receive a process summary after each exit. An operation may involve multiple probes and encodes.
+    #[must_use]
     pub fn on_process(
         mut self,
         callback: impl Fn(&ProcessSummary) + Send + Sync + 'static,
@@ -328,6 +330,7 @@ impl Ffmpeg {
         (result, entries)
     }
 
+    #[must_use]
     pub fn cancel_when(mut self, callback: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         let earlier = self.cancel.take();
         self.cancel = Some(Arc::new(move || {
@@ -337,6 +340,7 @@ impl Ffmpeg {
     }
 
     /// One shared wall-clock deadline, including all subprocesses of a multi-pass job.
+    #[must_use]
     pub fn with_deadline(mut self, deadline: Instant) -> Self {
         self.deadline = Some(
             self.deadline
@@ -772,6 +776,7 @@ impl Drop for Running {
             #[cfg(unix)]
             {
                 // The child was launched in its own process group. Its descendants may hold both pipes open.
+                #[expect(unsafe_code, reason = "libc::kill has no safe wrapper in std")]
                 unsafe {
                     libc::kill(-(child.id() as i32), libc::SIGKILL);
                 }

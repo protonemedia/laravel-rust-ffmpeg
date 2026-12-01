@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{BufReader, Read};
 
+#[derive(Debug)]
 pub struct Waveform<'a> {
     media: &'a Media,
     width: u32,
@@ -15,18 +16,22 @@ pub struct Waveform<'a> {
 
 impl Waveform<'_> {
     geometry!(video_filters);
+    #[must_use]
     pub fn colors(mut self, colors: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.colors = colors.into_iter().map(Into::into).collect();
         self
     }
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.processing.clip = Some(Clip { start, duration });
         self
     }
+    #[must_use]
     pub fn audio_filter(mut self, filter: impl Into<String>) -> Self {
         self.processing.filters.push(filter.into());
         self
     }
+    #[must_use]
     pub fn video_filter(mut self, filter: impl Into<String>) -> Self {
         self.video_filters.push(filter.into());
         self
@@ -112,6 +117,7 @@ pub struct WaveformPeaks {
     pub channels: Vec<Vec<[i16; 2]>>,
 }
 
+#[derive(Debug)]
 pub struct Peaks<'a> {
     media: &'a Media,
     width: u64,
@@ -140,22 +146,27 @@ struct PcmFormat {
 }
 
 impl Peaks<'_> {
+    #[must_use]
     pub fn audio_track(mut self, track: usize) -> Self {
         self.track = track;
         self
     }
+    #[must_use]
     pub fn mono(mut self, enabled: bool) -> Self {
         self.mono = enabled;
         self
     }
+    #[must_use]
     pub fn buckets(mut self, count: u32) -> Self {
         self.target = Some(count);
         self
     }
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.processing.clip = Some(Clip { start, duration });
         self
     }
+    #[must_use]
     pub fn audio_filter(mut self, filter: impl Into<String>) -> Self {
         self.processing.filters.push(filter.into());
         self
@@ -470,6 +481,7 @@ impl LoudnessStats {
     }
 }
 
+#[derive(Debug)]
 pub struct Loudness<'a> {
     media: &'a Media,
     integrated: f64,
@@ -498,36 +510,44 @@ impl<E> LoudnessResult<E> {
 }
 
 impl Loudness<'_> {
+    #[must_use]
     pub fn targets(mut self, integrated: f64, true_peak: f64, range: f64) -> Self {
         self.integrated = integrated;
         self.true_peak = true_peak;
         self.range = range;
         self
     }
+    #[must_use]
     pub fn linear(mut self, enabled: bool) -> Self {
         self.linear = enabled;
         self
     }
+    #[must_use]
     pub fn sample_rate(mut self, hz: u32) -> Self {
         self.rate = hz;
         self
     }
+    #[must_use]
     pub fn audio_track(mut self, track: u32) -> Self {
         self.track = track;
         self
     }
+    #[must_use]
     pub fn audio_codec(mut self, codec: impl Into<String>) -> Self {
         self.encoder = self.encoder.codec(codec);
         self
     }
+    #[must_use]
     pub fn audio_settings(mut self, settings: Track) -> Self {
         self.encoder = settings;
         self
     }
+    #[must_use]
     pub fn audio_filter(mut self, filter: impl Into<String>) -> Self {
         self.processing.filters.push(filter.into());
         self
     }
+    #[must_use]
     pub fn clip(mut self, start: f64, duration: Option<f64>) -> Self {
         self.processing.clip = Some(Clip { start, duration });
         self
