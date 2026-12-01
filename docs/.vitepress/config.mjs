@@ -75,7 +75,7 @@ export default defineConfig({
         ...sharedConfig.themeConfig,
         logo: { src: '/icon.svg', alt: 'Protone Media' },
         logoLink: `${base}introduction`,
-        siteTitle: 'FFmpeg Documentation <span class="VPBadge tip">Rust beta</span>',
+        siteTitle: 'FFmpeg Documentation',
         sidebarMenuLabel: 'Content',
 
         nav: [
