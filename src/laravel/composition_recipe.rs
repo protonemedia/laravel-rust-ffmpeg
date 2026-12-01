@@ -1,0 +1,588 @@
+//! Durable multi-input and multi-output encoding on named Laravel disks.
+//!
+//! Inputs are numbered in declaration order. Each output specifies its destination disk,
+//! stream maps, and encoding recipe. All outputs are validated before the first upload.
+//!
+//! ```no_run
+//! use laravel_rust_ffmpeg::export::OutputRecipe;
+//! use laravel_rust_ffmpeg::laravel::{DiskPath, MediaService};
+//! use laravel_rust_ffmpeg::laravel::composition_recipe::{CompositionPlan, CompositionOutput};
+//!
+//! async fn publish(service: &MediaService) -> laravel::Result<()> {
+//!     let movie = DiskPath::new("uploads", "lesson.mkv")?;
+//!     let narration = DiskPath::new("uploads", "narration.wav")?;
+//!     let rendered = DiskPath::new("video", "lesson.mp4")?;
+//!     let podcast = DiskPath::new("audio", "lesson.m4a")?;
+//!     let plan = CompositionPlan::new(movie).input(narration)
+//!         .output(CompositionOutput::new(rendered,
+//!             OutputRecipe::new(|o| o.video("libx264").audio("aac"))?)
+//!             .map("0:v:0").map("1:a:0"))
+//!         .output(CompositionOutput::new(podcast,
+//!             OutputRecipe::new(|o| o.audio("aac"))?).map("1:a:0"));
+//!     let id = service.queue_composition(plan).await?;
+//!     let _receipt = service.result(id).await?;
+//!     Ok(())
+//! }
+//! ```
+use super::{
+    DiskExportResult, DiskPath, DiskPublicationError, JobResult, MediaService, Sealed,
+    current_config, export_job_options, with_export_lock,
+};
+use crate::export::{Export, Output, OutputRecipe, Watermark};
+use crate::{Error, Ffmpeg, Media, Workspace};
+use ::laravel::queue::{self, Attempt, Job, JobId, JobOptions, PendingDispatch, Queueable};
+use ::laravel::{Result, storage, task};
+use laravel::config::filesystems::LocalDisk;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompositionOutput {
+    destination: DiskPath,
+    recipe: OutputRecipe,
+    #[serde(default)]
+    maps: Vec<String>,
+    #[serde(default)]
+    metadata: SourceSelection,
+    #[serde(default)]
+    chapters: SourceSelection,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    before_filters: Vec<ResourceFilter>,
+    #[serde(default)]
+    filters: Vec<ResourceFilter>,
+}
+
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SourceSelection {
+    #[default]
+    Recipe,
+    Input(usize),
+    Omit,
+}
+impl SourceSelection {
+    fn override_source(self) -> Option<Option<usize>> {
+        match self {
+            Self::Recipe => None,
+            Self::Input(n) => Some(Some(n)),
+            Self::Omit => Some(None),
+        }
+    }
+}
+
+impl CompositionOutput {
+    /// Keep the recipe’s metadata and chapter settings unless a different input is selected.
+    pub fn new(destination: DiskPath, recipe: OutputRecipe) -> Self {
+        Self {
+            destination,
+            recipe,
+            maps: vec![],
+            metadata: SourceSelection::Recipe,
+            chapters: SourceSelection::Recipe,
+            before_filters: vec![],
+            filters: vec![],
+        }
+    }
+    pub fn map(mut self, spec: impl Into<String>) -> Self {
+        self.maps.push(spec.into());
+        self
+    }
+    pub fn metadata_from(mut self, source: Option<usize>) -> Self {
+        self.metadata = source.map_or(SourceSelection::Omit, SourceSelection::Input);
+        self
+    }
+    pub fn chapters_from(mut self, source: Option<usize>) -> Self {
+        self.chapters = source.map_or(SourceSelection::Omit, SourceSelection::Input);
+        self
+    }
+    /// Apply a resource filter before the output recipe's filters, in registration order.
+    pub fn before_filters(mut self, filter: ResourceFilter) -> Self {
+        self.before_filters.push(filter);
+        self
+    }
+
+    /// Apply a resource filter after the output recipe's filters, in registration order.
+    pub fn filter(mut self, filter: ResourceFilter) -> Self {
+        self.filters.push(filter);
+        self
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ResourceFilter {
+    Lut3d {
+        name: String,
+    },
+    BurnSubtitles {
+        name: String,
+    },
+    DrawText {
+        font: String,
+        text: String,
+        size: u32,
+        x: i32,
+        y: i32,
+        color: String,
+    },
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Resource {
+    File { path: DiskPath },
+    Subtitle { path: DiskPath },
+    Text { content: String },
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Edge {
+    Near(u32),
+    Center,
+    Far(u32),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Overlay {
+    pub image: DiskPath,
+    pub horizontal: Edge,
+    pub vertical: Edge,
+    pub size: Option<(Option<u32>, Option<u32>)>,
+    pub opacity: f64,
+    pub looping: bool,
+}
+impl Overlay {
+    pub fn new(image: DiskPath) -> Self {
+        Self {
+            image,
+            horizontal: Edge::Far(0),
+            vertical: Edge::Far(0),
+            size: None,
+            opacity: 1.,
+            looping: false,
+        }
+    }
+    fn position(&self) -> Watermark {
+        let center = Watermark::default().center();
+        let mark = match self.horizontal {
+            Edge::Near(x) => center.left(x),
+            Edge::Far(x) => center.right(x),
+            Edge::Center => center,
+        };
+        let mark = match self.vertical {
+            Edge::Near(y) => mark.top(y),
+            Edge::Far(y) => mark.bottom(y),
+            Edge::Center => mark,
+        };
+        let mark = match self.size {
+            Some((w, h)) => mark.size(w, h),
+            None => mark,
+        };
+        mark.opacity(self.opacity).looping(self.looping)
+    }
+}
+
+/// A serializable composition. Call validate before storing or dispatching it.
+/// Disk locations are resolved when the worker runs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(try_from = "PlanData")]
+pub struct CompositionPlan(PlanData);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlanData {
+    inputs: Vec<DiskPath>,
+    outputs: Vec<CompositionOutput>,
+    #[serde(default)]
+    graph: Vec<String>,
+    #[serde(default)]
+    resources: BTreeMap<String, Resource>,
+    #[serde(default)]
+    overlays: Vec<Overlay>,
+    #[serde(default)]
+    cover: Option<DiskPath>,
+}
+
+type Locations = BTreeMap<(String, String), Media>;
+fn id(p: &DiskPath) -> (String, String) {
+    (p.disk.clone(), p.path.clone())
+}
+
+impl CompositionPlan {
+    pub fn new(input: DiskPath) -> Self {
+        Self(PlanData {
+            inputs: vec![input],
+            outputs: vec![],
+            graph: vec![],
+            resources: BTreeMap::new(),
+            overlays: vec![],
+            cover: None,
+        })
+    }
+    pub fn input(mut self, input: DiskPath) -> Self {
+        self.0.inputs.push(input);
+        self
+    }
+    pub fn output(mut self, output: CompositionOutput) -> Self {
+        self.0.outputs.push(output);
+        self
+    }
+    pub fn filter_complex(mut self, graph: impl Into<String>) -> Self {
+        self.0.graph.push(graph.into());
+        self
+    }
+    pub fn resource(mut self, name: impl Into<String>, resource: Resource) -> crate::Result<Self> {
+        if self.0.resources.insert(name.into(), resource).is_some() {
+            return Err(Error::invalid("Duplicate resource name"));
+        }
+        Ok(self)
+    }
+    pub fn watermark(mut self, overlay: Overlay) -> Self {
+        self.0.overlays.push(overlay);
+        self
+    }
+    pub fn cover_art(mut self, image: DiskPath) -> crate::Result<Self> {
+        if self.0.cover.replace(image).is_some() {
+            return Err(Error::invalid("Only one cover image can be attached"));
+        }
+        Ok(self)
+    }
+    fn locations(&self) -> impl Iterator<Item = &DiskPath> {
+        self.0
+            .inputs
+            .iter()
+            .chain(self.0.overlays.iter().map(|o| &o.image))
+            .chain(self.0.cover.iter())
+            .chain(self.0.resources.values().filter_map(|r| match r {
+                Resource::File { path } | Resource::Subtitle { path } => Some(path),
+                Resource::Text { .. } => None,
+            }))
+    }
+    fn destinations(&self, parent: &Path) -> Vec<PathBuf> {
+        self.0
+            .outputs
+            .iter()
+            .enumerate()
+            .map(|(i, o)| {
+                parent.join(format!(
+                    "output-{i}.{}",
+                    o.destination.extension().unwrap_or_default()
+                ))
+            })
+            .collect()
+    }
+    pub fn validate(&self) -> crate::Result<()> {
+        if self.0.inputs.is_empty() || self.0.outputs.is_empty() {
+            return Err(Error::invalid(
+                "A composition needs at least one source and one output",
+            ));
+        }
+        let engine = Ffmpeg::default();
+        let mut sources = Locations::new();
+        for path in self.locations() {
+            path.validate()?;
+            crate::media::standalone_path(Path::new(&path.path))?;
+            sources
+                .entry(id(path))
+                .or_insert_with(|| engine.open(&path.path));
+        }
+        let mut dests = BTreeSet::new();
+        for output in &self.0.outputs {
+            let path = &output.destination;
+            path.validate()?;
+            // Use the ordinary durable encoder's single-file muxer rules.
+            super::ExportOperation::Encode.validate(path)?;
+            if sources.contains_key(&id(path)) || !dests.insert(id(path)) {
+                return Err(Error::invalid(
+                    "Composition destinations must be distinct from all inputs and each other",
+                ));
+            }
+            if output.recipe.uses_two_pass() != self.0.outputs[0].recipe.uses_two_pass() {
+                return Err(Error::invalid("All outputs must use the same pass count"));
+            }
+        }
+        for g in &self.0.graph {
+            crate::export::validate_queue_graph(g)?;
+        }
+        self.build(&sources, &self.destinations(Path::new("")))?
+            .inspect()?;
+        Ok(())
+    }
+    fn build(&self, sources: &Locations, outputs: &[PathBuf]) -> crate::Result<Export> {
+        let media = |p: &DiskPath| {
+            sources
+                .get(&id(p))
+                .cloned()
+                .ok_or_else(|| Error::invalid("Missing staged composition resource"))
+        };
+        let mut export = media(&self.0.inputs[0])?.export();
+        for src in self.0.inputs.iter().skip(1) {
+            export = export.input(media(src)?);
+        }
+        for (name, resource) in &self.0.resources {
+            export = match resource {
+                Resource::Text { content } => export.text_resource(name, content),
+                Resource::File { path } | Resource::Subtitle { path } => {
+                    let src = media(path)?;
+                    let file = src
+                        .local_path()
+                        .ok_or_else(|| Error::invalid("Expected a locally staged filter file"))?;
+                    if matches!(resource, Resource::File { .. }) {
+                        export.resource(name, file)
+                    } else {
+                        export.subtitle_resource(name, file)
+                    }
+                }
+            };
+        }
+        for mark in &self.0.overlays {
+            export = export.watermark(media(&mark.image)?, mark.position());
+        }
+        if let Some(cover) = &self.0.cover {
+            export = export.cover_art(media(cover)?);
+        }
+        for g in &self.0.graph {
+            export = export.filter_complex(g);
+        }
+        if self.0.outputs[0].recipe.uses_two_pass() {
+            export = export.two_pass();
+        }
+        for (output, staged) in self.0.outputs.iter().zip(outputs) {
+            let before = output
+                .before_filters
+                .iter()
+                .map(ResourceFilter::expression)
+                .collect::<crate::Result<Vec<_>>>()?;
+            let filters = output
+                .filters
+                .iter()
+                .map(|f| f.expression())
+                .collect::<crate::Result<Vec<_>>>()?;
+            export = export.output(staged, |o: Output| {
+                let mut out = output.recipe.apply_to(
+                    o,
+                    output.metadata.override_source(),
+                    output.chapters.override_source(),
+                    before,
+                );
+                for map in &output.maps {
+                    out = out.map(map);
+                }
+                for filter in filters {
+                    out = out.video_filter(filter);
+                }
+                out
+            });
+        }
+        Ok(export)
+    }
+}
+impl TryFrom<PlanData> for CompositionPlan {
+    type Error = Error;
+    fn try_from(data: PlanData) -> crate::Result<Self> {
+        let plan = Self(data);
+        plan.validate()?;
+        Ok(plan)
+    }
+}
+impl ResourceFilter {
+    fn expression(&self) -> crate::Result<String> {
+        let name = |s: &str| {
+            if !s.starts_with(|c: char| c.is_ascii_alphabetic())
+                || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            {
+                return Err(Error::invalid("Invalid filter resource name"));
+            }
+            Ok(format!("{{{{{s}}}}}"))
+        };
+        match self {
+            Self::Lut3d { name: n } => Ok(format!("lut3d=file={}", name(n)?)),
+            Self::BurnSubtitles { name: n } => Ok(format!("subtitles=filename={}", name(n)?)),
+            Self::DrawText {
+                font,
+                text,
+                size,
+                x,
+                y,
+                color,
+            } => {
+                if *size == 0 || !crate::export::valid_color(color) {
+                    return Err(Error::invalid("Invalid queued drawtext settings"));
+                }
+                Ok(format!(
+                    "drawtext=fontfile={}:textfile={}:expansion=none:reload=0:fontsize={size}:x={x}:y={y}:fontcolor={color}",
+                    name(font)?,
+                    name(text)?
+                ))
+            }
+        }
+    }
+}
+
+impl MediaService {
+    /// Stage each distinct disk object once, encode all outputs together and verify them before publishing.
+    pub async fn compose(&self, plan: &CompositionPlan) -> Result<DiskExportResult> {
+        plan.validate()?;
+        let mut disks = BTreeMap::new();
+        for output in &plan.0.outputs {
+            let path = &output.destination;
+            if path.disk == self.config.results_disk && path.path.starts_with("ffmpeg/jobs/") {
+                return Err(
+                    Error::invalid("Job receipt paths are reserved on the results disk").into(),
+                );
+            }
+            if !disks.contains_key(&path.disk) {
+                disks.insert(path.disk.clone(), path.resolve_disk()?);
+            }
+        }
+        let mut sources = Locations::new();
+        for path in plan.locations() {
+            if let std::collections::btree_map::Entry::Vacant(slot) = sources.entry(id(path)) {
+                slot.insert(self.open(path).await?.media);
+            }
+        }
+        let plan = plan.clone();
+        let destinations = plan
+            .0
+            .outputs
+            .iter()
+            .map(|output| output.destination.clone())
+            .collect::<Vec<_>>();
+        let (stop, guard) = tokio::sync::watch::channel(());
+        let (workspace, transfers, total) = task::spawn_blocking(move || -> crate::Result<_> {
+            for media in sources.values_mut() {
+                let original = media.engine.clone();
+                let stop = stop.clone();
+                media.engine = media.engine.clone().cancel_when(move || {
+                    stop.is_closed() || matches!(original.check(), Err(Error::Cancelled))
+                });
+            }
+            let work = Workspace::new(&sources[&id(&plan.0.inputs[0])].engine)?;
+            let paths = plan.destinations(work.path());
+            let exported = plan.build(&sources, &paths)?.save_outputs()?;
+            if paths != exported.files {
+                return Err(Error::invalid("Unexpected composition inventory"));
+            }
+            let mut transfers = Vec::new();
+            let mut total = 0u64;
+            for (file, target) in paths.iter().zip(destinations) {
+                let key = file
+                    .strip_prefix(work.path())
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .to_owned();
+                let bytes = file.metadata()?.len();
+                total = total
+                    .checked_add(bytes)
+                    .ok_or_else(|| Error::invalid("Composition size exceeds supported range"))?;
+                transfers.push((key, target, bytes));
+            }
+            Ok((work, transfers, total))
+        })
+        .await??;
+        let local = storage::build(LocalDisk::new(workspace.path()))?;
+        let mut published = Vec::new();
+        let mut artifacts = crate::ArtifactInventory::default();
+        for (key, dest, bytes) in transfers {
+            if let Err(cause) = local
+                .copy_to_disk_as(&disks[&dest.disk], &key, &dest.path)
+                .await
+            {
+                return Err(DiskPublicationError::new(dest, published, cause).into());
+            }
+            artifacts
+                .0
+                .push(crate::Artifact::output(dest.clone(), bytes));
+            published.push(dest);
+        }
+        drop(guard);
+        Ok(DiskExportResult {
+            artifacts,
+            output: published[0].clone(),
+            files: published,
+            bytes: total,
+            playback: None,
+        })
+    }
+    pub async fn queue_composition(&self, plan: CompositionPlan) -> Result<JobId> {
+        CompositionJob::new(plan)?.dispatch().await
+    }
+}
+
+#[derive(Clone, Debug, Queueable, Serialize, Deserialize)]
+pub struct CompositionJob {
+    plan: Sealed<CompositionPlan>,
+}
+
+impl CompositionJob {
+    pub fn new(plan: CompositionPlan) -> crate::Result<Self> {
+        plan.validate()?;
+        Ok(Self { plan: Sealed(plan) })
+    }
+    pub fn dispatch(self) -> PendingDispatch<Self> {
+        let config = current_config();
+        let mut pending = queue::dispatch(self);
+        if let Some(q) = config.queue {
+            pending = pending.on_queue(q);
+        }
+        if let Some(c) = config.queue_connection {
+            pending = pending.on_connection(c);
+        }
+        pending
+    }
+}
+impl Job for CompositionJob {
+    const NAME: &'static str = "laravel-ffmpeg.compose.v1";
+    fn options() -> JobOptions {
+        export_job_options()
+    }
+    async fn handle(self, attempt: &Attempt) -> Result<()> {
+        let service = ::laravel::resolve::<MediaService>().await?;
+        with_export_lock(&format!("job:{}", attempt.id()), async {
+            if matches!(
+                service.result(attempt.id()).await?,
+                Some(JobResult::Completed { .. })
+            ) {
+                return Ok(());
+            }
+            let result = service.compose(&self.plan.0).await?;
+            service
+                .record(
+                    attempt.id(),
+                    JobResult::Completed {
+                        attempt: attempt.number(),
+                        result,
+                    },
+                )
+                .await
+        })
+        .await
+    }
+    async fn failed(self, error: &::laravel::Error, attempt: &Attempt) -> Result<()> {
+        let service = ::laravel::resolve::<MediaService>().await?;
+        with_export_lock(&format!("job:{}", attempt.id()), async {
+            if matches!(
+                service.result(attempt.id()).await?,
+                Some(JobResult::Completed { .. })
+            ) {
+                return Ok(());
+            }
+            let output = self.plan.0.0.outputs[0].destination.clone();
+            service
+                .record(
+                    attempt.id(),
+                    JobResult::Failed {
+                        attempt: attempt.number(),
+                        output,
+                        published: DiskPublicationError::published_from(error).to_vec(),
+                    },
+                )
+                .await
+        })
+        .await
+    }
+}
+::laravel::__inventory::submit! { ::laravel::queue::__Registration::new::<CompositionJob>() }

@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@source '../../**/*.{md,vue,js,ts}';
+
+.VPNavBarTitle .title img.logo {
+    width: 32px;
+    height: 32px;
+    color-scheme: light;
+}
+
+.dark .VPNavBarTitle .title img.logo {
+    color-scheme: dark;
+}
+
+@media (min-width: 960px) {
+    .VPNav .VPNavBar.has-sidebar .container {
+        background-color: var(--vp-nav-bg-color);
+        backdrop-filter: blur(16px);
+    }
+
+    .VPNav .VPNavBar.has-sidebar .container > .title {
+        position: relative;
+        width: auto;
+        min-width: var(--vp-sidebar-width);
+        padding-right: 0;
+    }
+
+    .VPNav .VPNavBar.has-sidebar .container > .content {
+        padding-left: 0;
+        background: none;
+        backdrop-filter: none;
+    }
+}
+
+@media (min-width: 1440px) {
+    .VPNav .VPNavBar.has-sidebar .container > .title {
+        min-width: calc((100% - (var(--vp-layout-max-width) - 64px)) / 2 + var(--vp-sidebar-width) - 32px);
+    }
+}

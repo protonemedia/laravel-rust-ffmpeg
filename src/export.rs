@@ -1,0 +1,567 @@
+//! Fluent single- and multi-output encoding.
+mod compiler;
+mod options;
+mod recipe;
+pub use recipe::OutputRecipe;
+#[cfg(feature = "laravel")]
+pub(crate) use recipe::validate_queue_graph;
+mod resources;
+mod settings;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::{Error, ExportResult, Media, Result, Workspace};
+use resources::Resource;
+use settings::timestamp;
+pub use settings::{Seek, Track, Watermark, timecode};
+pub(crate) use settings::{valid_color, validate_filter};
+
+pub(crate) fn validate_input_options(tokens: &[String], restricted: bool) -> Result<()> {
+    options::validate(tokens, options::Scope::Input, restricted)
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+enum Map {
+    Spec(String),
+    #[serde(skip)]
+    Probed(crate::Stream, Option<usize>, bool),
+}
+
+#[derive(Default, Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Settings {
+    video: Track,
+    audio: Track,
+    video_tracks: BTreeMap<usize, Track>,
+    audio_tracks: BTreeMap<usize, Track>,
+    maps: Vec<Map>,
+    omit_video: bool,
+    omit_audio: bool,
+    require_video: bool,
+    clip: Option<(f64, Option<f64>, Seek)>,
+    metadata_from: Option<usize>,
+    explicit_metadata: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "recipe::chapter_source"
+    )]
+    chapters_from: Option<Option<usize>>,
+    tags: Vec<(Option<String>, String, String)>,
+    dispositions: Vec<(String, String)>,
+    options: Vec<String>,
+    #[serde(skip)]
+    resources: Vec<Resource>,
+    #[serde(skip)]
+    invalid: Option<String>,
+    #[serde(skip)]
+    configured: bool,
+}
+
+impl Settings {
+    fn fresh() -> Self {
+        Self {
+            metadata_from: Some(0),
+            ..Self::default()
+        }
+    }
+    fn error(&mut self, message: &str) {
+        self.invalid.get_or_insert_with(|| message.to_owned());
+    }
+}
+
+/// Compile the fluent geometry and filter setters shared by the transform builders.
+pub(crate) fn video_filter_chain(configure: impl FnOnce(Output) -> Output) -> Result<Vec<String>> {
+    let output = configure(Output {
+        settings: Settings::fresh(),
+        state: (),
+    });
+    if let Some(message) = output.settings.invalid {
+        return Err(Error::invalid(message));
+    }
+    let filters = output.settings.video.filters;
+    for expression in &filters {
+        validate_filter(expression)?;
+    }
+    Ok(filters)
+}
+
+/// Settings for one destination. Export builders share the same fluent methods.
+#[derive(Clone)]
+pub struct Output<C = ()> {
+    settings: Settings,
+    state: C,
+}
+
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct Composition {
+    inputs: Vec<Media>,
+    outputs: Vec<(PathBuf, Output)>,
+    graph: Vec<String>,
+    watermarks: Vec<(usize, Watermark)>,
+    cover: Option<usize>,
+    global: Vec<String>,
+    two_pass: bool,
+    resources: BTreeMap<String, Resource>,
+    timeout: Option<Duration>,
+    idle_timeout: Option<Duration>,
+    cancellation: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+}
+
+pub type Export = Output<Composition>;
+
+impl Media {
+    pub fn export(&self) -> Export {
+        Output {
+            state: Composition {
+                inputs: vec![self.clone()],
+                outputs: vec![],
+                graph: vec![],
+                watermarks: vec![],
+                cover: None,
+                global: vec![],
+                two_pass: false,
+                resources: BTreeMap::new(),
+                timeout: None,
+                idle_timeout: None,
+                cancellation: None,
+            },
+            settings: Settings::fresh(),
+        }
+    }
+}
+impl<C> Output<C> {
+    fn change(mut self, act: impl FnOnce(&mut Settings)) -> Self {
+        self.settings.configured = true;
+        act(&mut self.settings);
+        self
+    }
+    pub fn video(self, codec: impl Into<String>) -> Self {
+        self.change(|s| {
+            s.require_video = true;
+            s.video.params.insert("c".into(), codec.into());
+        })
+    }
+    pub fn audio(self, codec: impl Into<String>) -> Self {
+        self.change(|s| {
+            s.audio.params.insert("c".into(), codec.into());
+        })
+    }
+    pub fn video_bitrate(self, value: impl ToString) -> Self {
+        self.change(|s| {
+            s.require_video = true;
+            s.video.params.insert("b".into(), value.to_string());
+        })
+    }
+    pub fn audio_bitrate(self, value: impl ToString) -> Self {
+        self.change(|s| {
+            s.audio.params.insert("b".into(), value.to_string());
+        })
+    }
+    pub fn crf(self, value: f64) -> Self {
+        self.change(|s| {
+            s.require_video = true;
+            s.video.params.insert("crf".into(), value.to_string());
+        })
+    }
+    pub fn preset(self, value: impl Into<String>) -> Self {
+        self.change(|s| {
+            s.require_video = true;
+            s.video.params.insert("preset".into(), value.into());
+        })
+    }
+    pub fn video_option(self, name: &str, value: impl ToString) -> Self {
+        self.change(|s| {
+            s.require_video = true;
+            s.video
+                .params
+                .insert(name.trim_start_matches('-').into(), value.to_string());
+        })
+    }
+    pub fn audio_option(self, name: &str, value: impl ToString) -> Self {
+        self.change(|s| {
+            s.audio
+                .params
+                .insert(name.trim_start_matches('-').into(), value.to_string());
+        })
+    }
+    pub fn color(self, primaries: &str, transfer: &str, space: &str, range: &str) -> Self {
+        let result = self
+            .video_option("color_primaries", primaries)
+            .video_option("color_trc", transfer)
+            .video_option("colorspace", space)
+            .video_option("color_range", range);
+        let tag = |v: &str| {
+            if v == "unspecified" {
+                "unknown".to_owned()
+            } else {
+                v.to_owned()
+            }
+        };
+        let trc = match transfer {
+            "gamma22" => "bt470m",
+            "gamma28" => "bt470bg",
+            v => v,
+        };
+        let space = if space == "rgb" { "gbr" } else { space };
+        let range = match range {
+            "tv" => "limited",
+            "pc" => "full",
+            v => v,
+        };
+        let result = result.video_filter(format!(
+            "setparams=color_primaries={}:color_trc={}:colorspace={}:range={}",
+            tag(primaries),
+            tag(trc),
+            tag(space),
+            tag(range)
+        ));
+        if matches!(transfer, "smpte2084" | "arib-std-b67") {
+            result
+        } else {
+            result.video_filter("sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL")
+        }
+    }
+    pub fn video_stream(self, index: usize, settings: Track) -> Self {
+        self.change(|s| {
+            s.require_video = true;
+            if s.video_tracks.insert(index, settings).is_some() {
+                s.error("Video track already configured");
+            }
+        })
+    }
+    pub fn audio_stream(self, index: usize, settings: Track) -> Self {
+        self.change(|s| {
+            if s.audio_tracks.insert(index, settings).is_some() {
+                s.error("Audio track already configured");
+            }
+        })
+    }
+    pub fn without_video(self) -> Self {
+        self.change(|s| s.omit_video = true)
+    }
+    pub fn without_audio(self) -> Self {
+        self.change(|s| s.omit_audio = true)
+    }
+    pub fn map(self, spec: impl Into<String>) -> Self {
+        self.change(|s| s.maps.push(Map::Spec(spec.into())))
+    }
+    pub fn map_stream(self, stream: &crate::Stream, input: Option<usize>, optional: bool) -> Self {
+        self.change(|s| s.maps.push(Map::Probed(stream.clone(), input, optional)))
+    }
+    pub fn map_audio(self, input: usize, track: usize, optional: bool) -> Self {
+        self.map(format!(
+            "{input}:a:{track}{}",
+            if optional { "?" } else { "" }
+        ))
+    }
+    pub fn map_video(self, input: usize, track: usize, optional: bool) -> Self {
+        self.map(format!(
+            "{input}:v:{track}{}",
+            if optional { "?" } else { "" }
+        ))
+    }
+    pub fn map_language(self, input: usize, language: &str, optional: bool) -> Self {
+        if !options::matches(r"^[a-zA-Z][a-zA-Z0-9_-]*$", language) {
+            return self.change(|s| s.error("Invalid language selector"));
+        }
+        self.map(format!(
+            "{input}:a:m:language:{language}{}",
+            if optional { "?" } else { "" }
+        ))
+    }
+    pub fn clip(self, start: f64, duration: Option<f64>) -> Self {
+        self.clip_with_seek(start, duration, Seek::Accurate)
+    }
+    pub fn clip_to(self, start: f64, end: f64) -> Self {
+        self.clip(start, Some(end - start))
+    }
+    pub fn clip_with_seek(self, start: f64, duration: Option<f64>, seek: Seek) -> Self {
+        self.change(|s| {
+            if !start.is_finite()
+                || start < 0.
+                || duration.is_some_and(|v| !v.is_finite() || v <= 0.)
+            {
+                s.error("Invalid clip range");
+            }
+            s.clip = Some((start, duration, seek));
+        })
+    }
+    pub fn video_filter(self, expr: impl Into<String>) -> Self {
+        self.change(|s| {
+            s.require_video = true;
+            s.video.filters.push(expr.into());
+        })
+    }
+    pub fn audio_filter(self, expr: impl Into<String>) -> Self {
+        self.change(|s| s.audio.filters.push(expr.into()))
+    }
+    /// Scale to this width and compute an even height that preserves the display aspect ratio.
+    pub fn width(self, width: u32) -> Self {
+        self.resize(Some(width), None)
+    }
+    /// Scale to this height and compute an even width that preserves the display aspect ratio.
+    pub fn height(self, height: u32) -> Self {
+        self.resize(None, Some(height))
+    }
+    pub fn resize(self, w: Option<u32>, h: Option<u32>) -> Self {
+        if w.is_none() && h.is_none() || !even(w.unwrap_or(2), h.unwrap_or(2)) {
+            return self.change(|s| s.error("Resize needs positive even dimensions"));
+        }
+        self.video_filter(format!(
+            "scale=w={}:h={}:reset_sar=1",
+            w.map_or(-2, i64::from),
+            h.map_or(-2, i64::from)
+        ))
+    }
+    pub fn contain(self, w: u32, h: u32, color: &str) -> Self {
+        self.canvas(w, h, Some(color))
+    }
+    pub fn cover(self, w: u32, h: u32) -> Self {
+        self.canvas(w, h, None)
+    }
+    fn canvas(self, w: u32, h: u32, color: Option<&str>) -> Self {
+        if !even(w, h) || color.is_some_and(|v| !valid_color(v)) {
+            return self.change(|s| s.error("Invalid canvas size or color"));
+        }
+        let (mode, finish) = match color {
+            Some(c) => (
+                "decrease",
+                format!("pad=w={w}:h={h}:x=(ow-iw)/2:y=(oh-ih)/2:color={c}"),
+            ),
+            None => (
+                "increase",
+                format!("crop=w={w}:h={h}:x=(iw-ow)/2:y=(ih-oh)/2"),
+            ),
+        };
+        self.video_filter(format!("scale=w={w}:h={h}:force_original_aspect_ratio={mode}:force_divisible_by=2:reset_sar=1,{finish}"))
+    }
+    pub fn crop(self, w: u32, h: u32, x: Option<u32>, y: Option<u32>) -> Self {
+        if !even(w, h) {
+            return self.change(|s| s.error("Crop needs positive even dimensions"));
+        }
+        self.video_filter(format!(
+            "crop=w={w}:h={h}:x={}:y={}:exact=1",
+            offset(x, "(iw-ow)/2"),
+            offset(y, "(ih-oh)/2")
+        ))
+    }
+    pub fn pad(self, w: u32, h: u32, x: Option<u32>, y: Option<u32>, color: &str) -> Self {
+        if !even(w, h) || !valid_color(color) {
+            return self.change(|s| s.error("Invalid padding size or color"));
+        }
+        self.video_filter(format!(
+            "pad=w={w}:h={h}:x={}:y={}:color={color}",
+            offset(x, "(ow-iw)/2"),
+            offset(y, "(oh-ih)/2")
+        ))
+    }
+    pub fn rotate(self, degrees: i32) -> Self {
+        match degrees {
+            90 | -270 => self.video_filter("transpose=clock"),
+            180 | -180 => self.video_filter("hflip,vflip"),
+            270 | -90 => self.video_filter("transpose=cclock"),
+            _ => self.change(|s| s.error("Rotation must be a quarter, half or three-quarter turn")),
+        }
+    }
+    pub fn flip_horizontally(self) -> Self {
+        self.video_filter("hflip")
+    }
+    pub fn flip_vertically(self) -> Self {
+        self.video_filter("vflip")
+    }
+    pub fn grayscale(self) -> Self {
+        self.video_filter("hue=s=0")
+    }
+    pub fn deinterlace(self, mode: &str, parity: &str, only_interlaced: bool) -> Self {
+        if !matches!(mode, "frame" | "field") || !matches!(parity, "auto" | "tff" | "bff") {
+            return self.change(|s| s.error("Unsupported deinterlace mode or parity"));
+        }
+        self.video_filter(format!(
+            "bwdif=mode=send_{mode}:parity={parity}:deint={}",
+            if only_interlaced { "interlaced" } else { "all" }
+        ))
+    }
+    pub fn frame_rate(self, rate: impl ToString) -> Self {
+        let rate = rate.to_string();
+        let parts: Vec<_> = rate.split('/').collect();
+        if parts.len() > 2
+            || parts
+                .iter()
+                .any(|v| !v.parse::<f64>().is_ok_and(|n| n.is_finite() && n > 0.0))
+        {
+            return self.change(|s| s.error("Frame rate must be a positive number or rational"));
+        }
+        self.video_filter(format!("fps=fps={rate}"))
+    }
+    pub fn volume(self, multiplier: f64) -> Self {
+        if !multiplier.is_finite() || multiplier < 0. {
+            return self.change(|s| s.error("Volume must be nonnegative"));
+        }
+        self.audio_filter(format!("volume={multiplier}"))
+    }
+    pub fn delay_audio(self, seconds: f64) -> Self {
+        let ms = seconds * 1000.;
+        if !ms.is_finite() || ms < 0. {
+            return self.change(|s| s.error("Invalid audio delay"));
+        }
+        self.audio_filter(format!("adelay=delays={ms}:all=1"))
+    }
+    pub fn fade_in(self, duration: f64, start: f64, video: bool, audio: bool) -> Self {
+        self.fade("in", duration, start, video, audio)
+    }
+    pub fn fade_out(self, duration: f64, start: f64, video: bool, audio: bool) -> Self {
+        self.fade("out", duration, start, video, audio)
+    }
+    fn fade(self, direction: &str, duration: f64, start: f64, video: bool, audio: bool) -> Self {
+        self.change(|s| {
+            if !duration.is_finite()
+                || duration <= 0.
+                || !start.is_finite()
+                || start < 0.
+                || (!video && !audio)
+            {
+                s.error("Invalid fade");
+                return;
+            }
+            let timing = format!("t={direction}:st={start}:d={duration}");
+            if video {
+                s.video.filters.push(format!("fade={timing}"));
+            }
+            if audio {
+                s.audio.filters.push(format!("afade={timing}"));
+            }
+        })
+    }
+    pub fn output_options<I, S>(self, tokens: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.change(|s| s.options.extend(tokens.into_iter().map(Into::into)))
+    }
+    pub fn without_metadata(self, chapters: bool) -> Self {
+        self.change(|s| {
+            s.explicit_metadata = true;
+            s.metadata_from = None;
+            if chapters {
+                s.chapters_from = Some(None);
+            }
+        })
+    }
+    pub fn metadata_from(self, input: Option<usize>) -> Self {
+        self.change(|s| {
+            s.explicit_metadata = true;
+            s.metadata_from = input;
+        })
+    }
+    pub fn chapters_from(self, input: Option<usize>) -> Self {
+        self.change(|s| s.chapters_from = Some(input))
+    }
+    pub fn metadata(self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.change(|s| s.tags.push((None, key.into(), value.into())))
+    }
+    pub fn stream_metadata(
+        self,
+        selector: impl Into<String>,
+        key: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
+        self.change(|s| {
+            s.tags
+                .push((Some(selector.into()), key.into(), value.into()))
+        })
+    }
+    pub fn disposition(self, selector: impl Into<String>, flags: impl Into<String>) -> Self {
+        self.change(|s| s.dispositions.push((selector.into(), flags.into())))
+    }
+}
+fn even(w: u32, h: u32) -> bool {
+    w > 0 && h > 0 && w.is_multiple_of(2) && h.is_multiple_of(2)
+}
+fn offset(n: Option<u32>, default: &str) -> String {
+    n.map_or_else(|| default.into(), |v| v.to_string())
+}
+
+impl Export {
+    /// Limit the complete operation, including probes, both passes and publication.
+    pub fn timeout(mut self, duration: Duration) -> Self {
+        if duration.is_zero() {
+            self.settings
+                .error("The operation timeout must be positive");
+        }
+        self.state.timeout = Some(duration);
+        self
+    }
+    /// Stop a child after this much time without producing output.
+    pub fn idle_timeout(mut self, duration: Duration) -> Self {
+        if duration.is_zero() {
+            self.settings.error("The idle timeout must be positive");
+        }
+        self.state.idle_timeout = Some(duration);
+        self
+    }
+    pub fn on_progress(
+        mut self,
+        observer: impl Fn(&crate::Progress) + Send + Sync + 'static,
+    ) -> Self {
+        let media = &mut self.state.inputs[0];
+        media.engine = media.engine.clone().on_progress(observer);
+        self
+    }
+    pub fn cancel_when(mut self, predicate: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.state.cancellation = Some(Arc::new(predicate));
+        self
+    }
+    pub fn input(mut self, media: Media) -> Self {
+        self.state.inputs.push(media);
+        self
+    }
+    pub fn add_input(&mut self, media: Media) -> usize {
+        let index = self.state.inputs.len();
+        self.state.inputs.push(media);
+        index
+    }
+    pub fn filter_complex(mut self, expr: impl Into<String>) -> Self {
+        self.state.graph.push(expr.into());
+        self
+    }
+    pub fn global_options<I, S>(mut self, tokens: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.state.global.extend(tokens.into_iter().map(Into::into));
+        self
+    }
+    pub fn output(mut self, path: impl AsRef<Path>, config: impl FnOnce(Output) -> Output) -> Self {
+        let settings = config(Output {
+            settings: Settings::fresh(),
+            state: (),
+        });
+        self.state
+            .outputs
+            .push((path.as_ref().to_owned(), settings));
+        self
+    }
+    pub fn watermark(mut self, image: Media, mark: Watermark) -> Self {
+        let index = self.add_input(image);
+        self.state.watermarks.push((index, mark));
+        self
+    }
+    pub fn cover_art(mut self, image: Media) -> Self {
+        let i = self.add_input(image);
+        if self.state.cover.replace(i).is_some() {
+            self.settings.error("Only one cover image can be attached");
+        }
+        self
+    }
+    pub fn two_pass(mut self) -> Self {
+        self.state.two_pass = true;
+        self
+    }
+}

@@ -1,0 +1,260 @@
+use std::collections::BTreeMap;
+
+use super::options::{self, Scope};
+use crate::{Error, Result};
+
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Seek {
+    Accurate,
+    Keyframe,
+}
+
+/// Encoder settings for one mapped output track.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Track {
+    pub(crate) params: BTreeMap<String, String>,
+    pub(crate) filters: Vec<String>,
+}
+impl Track {
+    pub fn codec(self, value: impl Into<String>) -> Self {
+        self.set("c", value.into())
+    }
+    pub fn bitrate(self, value: impl ToString) -> Self {
+        self.set("b", value.to_string())
+    }
+    pub fn crf(self, value: f64) -> Self {
+        self.set("crf", value.to_string())
+    }
+    pub fn preset(self, value: impl Into<String>) -> Self {
+        self.set("preset", value.into())
+    }
+    pub fn sample_rate(self, value: u32) -> Self {
+        self.set("ar", value.to_string())
+    }
+    pub fn channels(self, value: u32) -> Self {
+        self.set("ac", value.to_string())
+    }
+    pub fn option(self, name: &str, value: impl ToString) -> Self {
+        self.set(name.trim_start_matches('-'), value.to_string())
+    }
+    pub fn filter(mut self, expr: impl Into<String>) -> Self {
+        self.filters.push(expr.into());
+        self
+    }
+    fn set(mut self, name: &str, value: String) -> Self {
+        self.params.insert(name.to_owned(), value);
+        self
+    }
+
+    /// Append the validated shared encoder options of a specialized media operation.
+    pub(crate) fn append_encoder_options(&self, args: &mut Vec<String>, kind: &str) -> Result<()> {
+        if !matches!(kind, "a" | "v") || !self.filters.is_empty() {
+            return Err(Error::invalid(
+                "Expected scalar audio or video encoder settings",
+            ));
+        }
+        self.validate(kind, false)?;
+        self.append_params(args, kind, self.default_pixel_format());
+        Ok(())
+    }
+    pub(super) fn default_pixel_format(&self) -> bool {
+        self.params.get("c").is_some_and(|c| c == "libx264") && !self.params.contains_key("pix_fmt")
+    }
+    pub(crate) fn append_params(
+        &self,
+        args: &mut Vec<String>,
+        scope: &str,
+        default_pixel_format: bool,
+    ) {
+        for (key, value) in &self.params {
+            args.push(format!("-{key}:{scope}"));
+            args.push(value.clone());
+        }
+        if default_pixel_format {
+            args.push(format!("-pix_fmt:{scope}"));
+            args.push("yuv420p".into());
+        }
+    }
+    pub(crate) fn validate(&self, kind: &str, accurate_clip: bool) -> Result<()> {
+        if self.params.contains_key("b") && self.params.contains_key("crf") {
+            return Err(Error::invalid("Choose either CRF or a target bitrate"));
+        }
+        if self.copying() && (!self.filters.is_empty() || self.params.len() > 1 || accurate_clip) {
+            return Err(Error::invalid(
+                "Stream copy cannot apply filters, encoder settings, or accurate clipping",
+            ));
+        }
+        for f in &self.filters {
+            validate_filter(f)?;
+        }
+        for (name, value) in &self.params {
+            let ok = match name.as_str() {
+                "c" => options::matches(r"^[A-Za-z0-9_][A-Za-z0-9_-]*$", value),
+                "b" => options::bitrate(value),
+                "crf" => {
+                    kind == "v"
+                        && value
+                            .parse::<f64>()
+                            .is_ok_and(|n| n.is_finite() && n >= 0.0)
+                }
+                _ => {
+                    options::encoder_option(name, kind)
+                        && options::validate(
+                            &[format!("-{name}:{kind}"), value.clone()],
+                            Scope::Output,
+                            true,
+                        )
+                        .is_ok()
+                }
+            };
+            if !ok {
+                return Err(Error::invalid(format!(
+                    "Invalid {kind} encoder setting '{name}'"
+                )));
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn copying(&self) -> bool {
+        self.params.get("c").is_some_and(|s| s == "copy")
+    }
+    pub(super) fn merged(&self, other: &Track) -> Track {
+        let mut track = self.clone();
+        track.params.extend(other.params.clone());
+        track.filters.extend(other.filters.clone());
+        track
+    }
+}
+
+pub(crate) fn validate_filter(expr: &str) -> Result<()> {
+    if expr.trim().is_empty() || expr.contains('\0') || expr.contains("://") {
+        return Err(Error::invalid("Invalid filter expression"));
+    }
+    Ok(())
+}
+
+pub(crate) fn valid_color(value: &str) -> bool {
+    options::matches(
+        r"^(?:[A-Za-z]+|(?:#|0x)[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)$",
+        value,
+    )
+}
+pub(super) fn timestamp(value: f64) -> String {
+    format!("{value:.6}")
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string()
+}
+
+/// Parse a timecode with microsecond precision, e.g. 01:02:03.125.
+pub fn timecode(s: &str) -> Result<f64> {
+    if !options::matches(r"^[0-9]{2,}:[0-5][0-9]:[0-5][0-9](?:\.[0-9]{1,6})?$", s) {
+        return Err(Error::invalid("Expected HH:MM:SS[.ffffff]"));
+    }
+    let mut parts = s
+        .split(':')
+        .map(|v| v.parse::<f64>().unwrap_or(f64::INFINITY));
+    let seconds =
+        parts.next().unwrap() * 3600.0 + parts.next().unwrap() * 60.0 + parts.next().unwrap();
+    if !seconds.is_finite() {
+        return Err(Error::invalid("Timecode is too large"));
+    }
+    Ok(seconds)
+}
+
+#[derive(Clone, Debug)]
+pub struct Watermark {
+    pub(crate) x: String,
+    pub(crate) y: String,
+    pub(crate) filters: Vec<String>,
+    pub(crate) looping: bool,
+    pub(crate) invalid: bool,
+}
+impl Default for Watermark {
+    fn default() -> Self {
+        Self {
+            x: "main_w-overlay_w".into(),
+            y: "main_h-overlay_h".into(),
+            filters: vec![],
+            looping: false,
+            invalid: false,
+        }
+    }
+}
+impl Watermark {
+    pub fn left(mut self, margin: u32) -> Self {
+        self.x = margin.to_string();
+        self
+    }
+    pub fn right(mut self, margin: u32) -> Self {
+        self.x = format!("main_w-overlay_w-{margin}");
+        self
+    }
+    pub fn top(mut self, margin: u32) -> Self {
+        self.y = margin.to_string();
+        self
+    }
+    pub fn bottom(mut self, margin: u32) -> Self {
+        self.y = format!("main_h-overlay_h-{margin}");
+        self
+    }
+    pub fn center(mut self) -> Self {
+        self.x = "(main_w-overlay_w)/2".into();
+        self.y = "(main_h-overlay_h)/2".into();
+        self
+    }
+    pub fn size(mut self, w: Option<u32>, h: Option<u32>) -> Self {
+        self.invalid |= (w.is_none() && h.is_none()) || w == Some(0) || h == Some(0);
+        self.filters.push(format!(
+            "scale={}:{}",
+            w.map_or(-1, i64::from),
+            h.map_or(-1, i64::from)
+        ));
+        self
+    }
+    pub fn opacity(mut self, value: f64) -> Self {
+        self.invalid |= !(0.0..=1.0).contains(&value);
+        self.filters
+            .push(format!("format=rgba,colorchannelmixer=aa={value}"));
+        self
+    }
+    pub fn looping(mut self, yes: bool) -> Self {
+        self.looping = yes;
+        self
+    }
+    pub fn grayscale(mut self) -> Self {
+        self.filters.push("hue=s=0".into());
+        self
+    }
+    pub fn flip_horizontally(mut self) -> Self {
+        self.filters.push("hflip".into());
+        self
+    }
+    pub fn flip_vertically(mut self) -> Self {
+        self.filters.push("vflip".into());
+        self
+    }
+    pub fn blur(mut self, radius: u32) -> Self {
+        self.filters.push(format!("gblur=sigma={radius}"));
+        self
+    }
+    pub fn sharpen(mut self, amount: f64) -> Self {
+        self.invalid |= !amount.is_finite();
+        self.filters.push(format!("unsharp=5:5:{amount}"));
+        self
+    }
+    pub fn crop(mut self, w: u32, h: u32, x: u32, y: u32) -> Self {
+        self.invalid |= w == 0 || h == 0;
+        self.filters.push(format!("crop={w}:{h}:{x}:{y}"));
+        self
+    }
+    pub fn rotate(mut self, degrees: f64) -> Self {
+        self.invalid |= !degrees.is_finite();
+        self.filters.push(format!(
+            "format=rgba,rotate={degrees}*PI/180:ow=rotw(iw):oh=roth(ih):c=none"
+        ));
+        self
+    }
+}

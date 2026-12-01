@@ -1,0 +1,36 @@
+[package]
+name = "laravel-rust-ffmpeg"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "FFmpeg for Laravel Rust with FFprobe support"
+publish = false
+
+[features]
+default = ["laravel"]
+laravel = ["dep:laravel", "dep:tokio", "dep:sha2", "dep:tokio-util"]
+
+[dependencies]
+aes = "0.9"
+cbc = { version = "0.2", features = ["alloc"] }
+getrandom = "0.4"
+laravel = { package = "laravel-rust", version = "0.1.2", default-features = false, optional = true }
+regex = "1"
+roxmltree = "0.20"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "blocking"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util"], optional = true }
+tokio-util = { version = "0.7", features = ["io"], optional = true }
+sha2 = { version = "0.11", optional = true }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+laravel = { package = "laravel-rust", version = "0.1.2", default-features = false, features = ["database-sqlite"] }
