@@ -153,9 +153,14 @@ $middleware->redirectGuestsTo(
 ```
 
 ```rust [Laravel Rust]
+# use crate::{models::Lesson, policies::LessonPolicy};
+# impl Lesson {
+# async fn authorize_playback(&self, request: &laravel::http::Request) -> laravel::Result<()> {
 // Inside Lesson::authorize_playback:
 laravel::abort_unless(request.authenticated().await?, 401)?;
 request.authorize(LessonPolicy::view, self).await
+# }
+# }
 ```
 
 :::

@@ -23,6 +23,7 @@ return [
 ```rust [Laravel Rust]
 use laravel_ffmpeg::laravel::LaravelConfig;
 
+# let app = laravel::Application::configure();
 let app = app.with_config(|config, _| {
     config.section_mut::<LaravelConfig>().engine.restrict_options = false;
 });
@@ -43,9 +44,9 @@ Laravel Rust redacts credentials by default. Laravel PHP leaves redaction off by
 FFMPEG_REDACT_CREDENTIALS=true
 ```
 
-Laravel PHP reads this setting through the `redact_credentials` key in `config/laravel-ffmpeg.php`. Laravel Rust reads it into `Config::redact_credentials`. The two packages use different placeholders in their reports.
 To keep credentials in Laravel Rust's reports, such as while debugging a signed URL on your own machine, you may set the variable to `false`. FFmpeg's diagnostics may repeat signed URLs and tokens, so keep redaction on in production.
 
+Laravel PHP reads this setting through the `redact_credentials` key in `config/laravel-ffmpeg.php`. Laravel Rust reads it into `Config::redact_credentials`. The two packages use different placeholders in their reports.
 
 | Output | Laravel PHP | Laravel Rust |
 | --- | --- | --- |

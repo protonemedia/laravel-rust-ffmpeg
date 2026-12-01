@@ -82,6 +82,7 @@ let plan = ExportPlan::for_operation(
     DiskPath::new("media", "lessons/preview.jpg")?,
     ExportOperation::Frame { at: 2.0, size: None },
 )?;
+# let notify_lesson_ready = crate::jobs::NotifyLessonReady { lesson_id: 42 };
 // notify_lesson_ready is the application's Laravel job for this lesson.
 laravel::queue::chain((ExportJob::new(plan), notify_lesson_ready))
     .on_connection("redis").on_queue("conversions").await?;
@@ -211,6 +212,7 @@ Event::listen(ExportFailed::class, function (ExportFailed $event) {
 use laravel_ffmpeg::parallel_hls::{ParallelExport, ParallelHlsResult};
 
 // Read this ticket from the application's authorized conversion record.
+# let ticket_json = String::new();
 let ticket: ParallelExport = serde_json::from_str(&ticket_json)?;
 if let Some(result @ ParallelHlsResult::Failed { .. }) = ticket.result().await? {
     result.delete_files().await?;
@@ -243,6 +245,7 @@ Event::listen(QueuedExportCompleted::class, function ($event) {
 ```rust [Laravel Rust]
 use laravel_ffmpeg::{Ffmpeg, laravel::JobResult};
 
+# let id: laravel::queue::JobId = todo!();
 if let Some(JobResult::Completed { result, .. }) = Ffmpeg::result(id).await? {
     let files_json = serde_json::to_string(&result.artifacts)?;
     let playback_json = serde_json::to_string(&result.playback)?;
