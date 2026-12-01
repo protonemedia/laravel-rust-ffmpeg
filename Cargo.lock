@@ -1643,6 +1643,7 @@ dependencies = [
  "aes",
  "cbc",
  "getrandom 0.4.3",
+ "http",
  "laravel-rust",
  "libc",
  "regex",

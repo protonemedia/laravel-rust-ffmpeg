@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- Mark `Error` as `#[non_exhaustive]`. Add a wildcard arm to exhaustive matches on it.
+- Re-export `HeaderMap`, `HeaderName` and `HeaderValue` from the `http` crate instead of `reqwest`. They are the same types.
+
 ## 0.1.0-beta.1
 
 - Rename the Cargo package to `laravel-ffmpeg` and update Rust imports to `laravel_ffmpeg`.

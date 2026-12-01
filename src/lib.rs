@@ -19,7 +19,7 @@ pub use engine::{
 };
 pub use media::Media;
 pub use probe::{Capabilities, ProbeResult, Stream};
-pub use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+pub use http::header::{HeaderMap, HeaderName, HeaderValue};
 pub use workspace::{ExportResult, Workspace};
 #[cfg(feature = "laravel")]
 pub mod parallel_hls;
