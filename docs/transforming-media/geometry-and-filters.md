@@ -80,6 +80,8 @@ media.export()
 
 One resize dimension preserves the display aspect ratio. Two dimensions stretch the image to the requested size. Resize, crop, and pad require positive even dimensions. FFmpeg checks constraints that depend on the source.
 
+In Rust, `media.export().resize(640, 360)` and `media.frame(1.0).resize(640, 360)` accept the same arguments. Pass `None` for one dimension to compute it, or use `width` or `height`.
+
 For example, the default `libx264` pixel format needs even dimensions. You may scale a 1081 by 607 input to an even width and let FFmpeg calculate the height.
 
 ::: code-group

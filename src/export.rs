@@ -400,7 +400,8 @@ impl<C> Output<C> {
     /// Scales to `w` by `h` pixels with square pixels. With one dimension, the other is computed
     /// to keep the display aspect ratio; with both, the picture is stretched. Dimensions must
     /// be positive and even.
-    pub fn resize(self, w: Option<u32>, h: Option<u32>) -> Self {
+    pub fn resize(self, w: impl Into<Option<u32>>, h: impl Into<Option<u32>>) -> Self {
+        let (w, h) = (w.into(), h.into());
         if w.is_none() && h.is_none() || !even(w.unwrap_or(2), h.unwrap_or(2)) {
             return self.change(|s| s.error("Resize needs positive even dimensions"));
         }
