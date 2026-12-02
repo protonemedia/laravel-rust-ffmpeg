@@ -36,7 +36,8 @@ ffmpeg.execute(&first, &output, move |clip, target| {
     clip.concat_transcoded(&[second.media])
         .conform_video(1280, 720, 30, Fit::Contain)
         .conform_audio(48000, 2, None)
-        .video_codec("libx264").audio_codec("aac")
+        .video_codec("libx264")
+        .audio_codec("aac")
         .save(target)
 }).await?;
 ```
@@ -70,7 +71,10 @@ let second = ffmpeg.open_disk("archive", "second.mp4").await?;
 let output = DiskPath::new("clips", "joined.mkv")?;
 ffmpeg.execute(&first, &output, move |clip, target| {
     clip.concat(&[second.media])?
-        .export().video("copy").audio("aac").save(target)
+        .export()
+        .video("copy")
+        .audio("aac")
+        .save(target)
 }).await?;
 ```
 

@@ -37,7 +37,9 @@ use laravel_ffmpeg::laravel::DiskPath;
 let output = DiskPath::new("audio", "normalized.wav")?;
 let result = ffmpeg.normalize_loudness(source, &output, |loudness| {
     loudness.targets(-18.0, -2.0, 7.0)
-        .linear(true).sample_rate(48000).audio_track(1)
+        .linear(true)
+        .sample_rate(48000)
+        .audio_track(1)
         .clip(3.0, Some(4.0))
         .audio_filter("pan=mono|c0=c0,volume=0.5")
         .audio_codec("pcm_s24le")

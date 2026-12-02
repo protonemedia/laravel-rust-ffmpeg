@@ -58,8 +58,11 @@ fn main() -> Result<()> {
     println!("Duration in seconds: {:?}", metadata.duration());
 
     let result = media.export()
-        .video("libx264").preset("fast").crf(23.0)
-        .width(640).audio("aac")
+        .video("libx264")
+        .preset("fast")
+        .crf(23.0)
+        .width(640)
+        .audio("aac")
         .save("exports/lesson.mp4")?;
 
     for file in result.files() {
@@ -139,7 +142,9 @@ use laravel_ffmpeg::Ffmpeg;
 
 async fn queue_lesson() -> laravel::Result<laravel::queue::JobId> {
     Ffmpeg::from_disk("uploads", "lessons/original.mp4")?
-        .video("libx264").width(640).crf(23.0)
+        .video("libx264")
+        .width(640)
+        .crf(23.0)
         .audio("aac")
         .to_disk("media", "lessons/encoded.mp4")?
         .queue().await

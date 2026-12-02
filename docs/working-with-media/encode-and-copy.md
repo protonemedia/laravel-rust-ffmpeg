@@ -22,7 +22,8 @@ $result = FFMpeg::open('lesson.mov')
 use laravel_ffmpeg::Ffmpeg;
 
 let result = Ffmpeg::from_default("lesson.mov")?
-    .video("libx264").crf(23.0)
+    .video("libx264")
+    .crf(23.0)
     .audio("aac")
     .to("encoded/lesson.mp4")?
     .run().await?;
@@ -52,8 +53,11 @@ $result = $media->export()
 use laravel_ffmpeg::Ffmpeg;
 
 let result = Ffmpeg::from_disk("uploads", "lesson.mov")?
-    .video("libx264").crf(23.0).preset("medium")
-    .audio("aac").audio_bitrate("128k")
+    .video("libx264")
+    .crf(23.0)
+    .preset("medium")
+    .audio("aac")
+    .audio_bitrate("128k")
     .width(1280)
     .to_disk("videos", "lesson.mp4")?
     .run().await?;
@@ -82,8 +86,10 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("libvpx-vp9").crf(31.0)
-    .audio("libopus").audio_bitrate("128k")
+    .video("libvpx-vp9")
+    .crf(31.0)
+    .audio("libopus")
+    .audio_bitrate("128k")
     .video_option("row-mt", 1)
     .save("lesson.webm")?;
 ```
@@ -103,7 +109,8 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .audio("libmp3lame").audio_bitrate("192k")
+    .audio("libmp3lame")
+    .audio_bitrate("192k")
     .save("lesson.mp3")?;
 ```
 
@@ -252,7 +259,8 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("libx264").video_bitrate("2500k")
+    .video("libx264")
+    .video_bitrate("2500k")
     .audio("aac")
     .two_pass()
     .save("two-pass.mp4")?;
@@ -277,7 +285,8 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("libx264").audio("aac")
+    .video("libx264")
+    .audio("aac")
     .clip(laravel_ffmpeg::export::timecode("00:00:12.500")?, Some(8.0))
     .save("accurate.mp4")?;
 ```
@@ -299,7 +308,8 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("copy").audio("copy")
+    .video("copy")
+    .audio("copy")
     .clip_with_seek(12.5, Some(8.0), laravel_ffmpeg::export::Seek::Keyframe)
     .save("keyframe.mkv")?;
 ```

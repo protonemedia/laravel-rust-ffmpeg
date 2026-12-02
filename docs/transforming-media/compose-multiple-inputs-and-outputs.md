@@ -44,7 +44,10 @@ let mut plan = CompositionPlan::new(source.clone())
     .resource("look", Resource::File { path: look })?;
 
 for (disk, name, width) in [("videos", "full.mp4", 1920), ("previews", "preview.mp4", 640)] {
-    let output = Output::default().width(width).video("libx264").audio("aac")
+    let output = Output::default()
+        .width(width)
+        .video("libx264")
+        .audio("aac")
         .to_disk(disk, name)?
         .before_filters(ResourceFilter::Lut3d { name: "look".into() });
     plan = plan.output(output);
@@ -102,13 +105,21 @@ $result = $export
 use laravel_ffmpeg::export::Output;
 use laravel_ffmpeg::laravel::{DiskPath, composition_recipe::CompositionPlan};
 
-let full = Output::default().video("libx264").audio("copy")
+let full = Output::default()
+    .video("libx264")
+    .audio("copy")
     .to_disk("videos", "full.mp4")?
-    .map("[full]").map("0:a:0?").metadata_from(Some(0)).chapters_from(None);
+    .map("[full]")
+    .map("0:a:0?")
+    .metadata_from(Some(0))
+    .chapters_from(None);
 
-let preview = Output::default().video("libx264")
+let preview = Output::default()
+    .video("libx264")
     .to_disk("previews", "preview.mp4")?
-    .map("[preview]").metadata_from(None).chapters_from(None);
+    .map("[preview]")
+    .metadata_from(None)
+    .chapters_from(None);
 
 let plan = CompositionPlan::new(source.clone())
     .input(DiskPath::new("assets", "logo.png")?)
@@ -116,7 +127,8 @@ let plan = CompositionPlan::new(source.clone())
         "[0:v][1:v]overlay=x=W-w-20:y=H-h-20,split[full][small];",
         "[small]scale=640:360[preview]",
     ))
-    .output(full).output(preview);
+    .output(full)
+    .output(preview);
 let result = plan.run().await?;
 ```
 

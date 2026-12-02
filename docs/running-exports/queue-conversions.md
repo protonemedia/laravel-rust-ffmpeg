@@ -33,12 +33,15 @@ use laravel::time::ToSpan;
 use laravel_ffmpeg::Ffmpeg;
 
 let plan = Ffmpeg::from_disk("uploads", "lesson.mp4")?
-    .video("libx264").preset("fast")
+    .video("libx264")
+    .preset("fast")
     .audio("aac")
     .to_disk("media", "lessons/encoded.mp4")?;
 
 let id = plan.dispatch()
-    .on_connection("redis").on_queue("conversions").delay(10.seconds()).await?;
+    .on_connection("redis")
+    .on_queue("conversions")
+    .delay(10.seconds()).await?;
 ```
 
 :::
@@ -85,7 +88,8 @@ let plan = ExportPlan::for_operation(
 # let notify_lesson_ready = crate::jobs::NotifyLessonReady { lesson_id: 42 };
 // notify_lesson_ready is the application's Laravel job for this lesson.
 laravel::queue::chain((ExportJob::new(plan), notify_lesson_ready))
-    .on_connection("redis").on_queue("conversions").await?;
+    .on_connection("redis")
+    .on_queue("conversions").await?;
 ```
 
 :::
@@ -160,8 +164,12 @@ FFMpeg::disk('uploads')
 ```rust [Laravel Rust]
 use laravel_ffmpeg::{laravel::DiskPath, parallel_hls::ParallelHls, streaming::HlsVariant};
 
-let small = HlsVariant::new("small", 800_000).width(640).preset("fast");
-let large = HlsVariant::new("large", 2_400_000).width(1280).preset("fast");
+let small = HlsVariant::new("small", 800_000)
+    .width(640)
+    .preset("fast");
+let large = HlsVariant::new("large", 2_400_000)
+    .width(1280)
+    .preset("fast");
 
 let dispatched = ParallelHls::new(
     DiskPath::new("uploads", "lesson.mp4")?,
@@ -169,7 +177,8 @@ let dispatched = ParallelHls::new(
 )
 .variant(small)
 .variant(large)
-.on_connection("redis").on_queue("conversions")
+.on_connection("redis")
+.on_queue("conversions")
 .dispatch().await?;
 let ticket_json = serde_json::to_string(&dispatched.export)?;
 ```

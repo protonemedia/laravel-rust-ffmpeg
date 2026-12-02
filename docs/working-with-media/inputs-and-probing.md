@@ -341,7 +341,10 @@ ffmpeg.execute(&source, &destination, |media, target| {
         "-hwaccel_device", "0",
         "-hwaccel_output_format", "cuda",
     ])?;
-    gpu.export().video("h264_nvenc").audio("copy").save(target)
+    gpu.export()
+        .video("h264_nvenc")
+        .audio("copy")
+        .save(target)
 }).await?;
 ```
 
@@ -374,7 +377,9 @@ use std::time::Duration;
 let camera_url = std::env::var("CAMERA_URL")?;
 let camera = ffmpeg.engine().open_rtsp(&camera_url, "tcp", Duration::from_secs(10))?;
 let jpeg = laravel::task::spawn_blocking(move || {
-    camera.frame(0.0).width(640).get()
+    camera.frame(0.0)
+        .width(640)
+        .get()
 }).await??;
 
 laravel::storage::disk("images")?.put("camera.jpg", jpeg.as_slice()).await?;

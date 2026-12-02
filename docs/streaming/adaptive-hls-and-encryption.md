@@ -43,12 +43,15 @@ fn publish_lesson(
     media: &Media,
     key_url: impl Fn(&Path) -> Result<String>,
 ) -> Result<ExportResult> {
-    let low = HlsVariant::new("360p", 800_000).height(360);
-    let high = HlsVariant::new("720p", 2_500_000).height(720).paths(
-        HlsPaths::default()
-            .playlist("lists/720p/index.m3u8")
-            .segments("segments/720p/part-%03d.ts"),
-    );
+    let low = HlsVariant::new("360p", 800_000)
+        .height(360);
+    let high = HlsVariant::new("720p", 2_500_000)
+        .height(720)
+        .paths(
+            HlsPaths::default()
+                .playlist("lists/720p/index.m3u8")
+                .segments("segments/720p/part-%03d.ts"),
+        );
 
     let result = media.hls(6.0)
         .variant(low)
@@ -106,7 +109,9 @@ use laravel_ffmpeg::streaming::HlsVariant;
 
 let high = HlsVariant::new("720p", 2_500_000)
     .height(720)
-    .video("libx265").crf(28.0).preset("fast");
+    .video("libx265")
+    .crf(28.0)
+    .preset("fast");
 
 let result = media.hls(6.0)
     .variant(high)
@@ -152,7 +157,10 @@ use laravel_ffmpeg::{export::Watermark, streaming::HlsVariant};
 
 let animated = media.engine.open("assets/badge.gif");
 let position = Watermark::default()
-    .right(16).bottom(16).size(Some(96), None).looping(true);
+    .right(16)
+    .bottom(16)
+    .size(Some(96), None)
+    .looping(true);
 let high = HlsVariant::new("720p", 2_500_000)
     .height(720);
 

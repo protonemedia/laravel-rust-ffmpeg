@@ -39,12 +39,15 @@ $result->representation('low')
 ```rust [Laravel Rust]
 use laravel_ffmpeg::streaming::{DashRepresentation, Presentation};
 
-let low = DashRepresentation::video("low", "picture", "0:v:0", 800_000).width(640);
+let low = DashRepresentation::video("low", "picture", "0:v:0", 800_000)
+    .width(640);
 let high = DashRepresentation::video("high", "picture", "0:v:0", 2_500_000);
 let audio = DashRepresentation::audio("audio", "sound", "0:a:0", 128_000);
 
 let result = media.dash(2.0)
-    .representation(low).representation(high).representation(audio)
+    .representation(low)
+    .representation(high)
+    .representation(audio)
     .shared_hls(true)
     .save("videos/course/manifest.mpd")?;
 

@@ -42,10 +42,15 @@ let logo = Overlay {
     opacity: 0.8,
     ..Overlay::new(DiskPath::new("assets", "logo.png")?)
 };
-let output = Output::default().width(1280).video("libx264").audio("copy")
+let output = Output::default()
+    .width(1280)
+    .video("libx264")
+    .audio("copy")
     .to_disk("videos", "branded.mp4")?;
 let source = DiskPath::new("uploads", "lesson.mp4")?;
-let plan = CompositionPlan::new(source).watermark(logo).output(output);
+let plan = CompositionPlan::new(source)
+    .watermark(logo)
+    .output(output);
 plan.run().await?;
 ```
 
@@ -86,8 +91,10 @@ use laravel_ffmpeg::export::Watermark;
 
 let logo = ffmpeg.open_disk("assets", "logo.png").await?;
 let mark = Watermark::default()
-    .right(25).bottom(25)
-    .grayscale().blur(10)
+    .right(25)
+    .bottom(25)
+    .grayscale()
+    .blur(10)
     .size(Some(100), None);
 
 let media = media.clone();

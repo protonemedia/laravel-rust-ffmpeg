@@ -18,8 +18,11 @@ $media->speed(0.5)
 ```
 
 ```rust [Laravel Rust]
-media.speed(2.0).save("double-speed.mp4")?;
-media.speed(0.5).save("half-speed.mp4")?;
+media.speed(2.0)
+    .save("double-speed.mp4")?;
+
+media.speed(0.5)
+    .save("half-speed.mp4")?;
 ```
 
 :::
@@ -46,7 +49,8 @@ $media->gif(width: 480, frameRate: 12, loop: true)
 use laravel_ffmpeg::laravel::DiskPath;
 
 ffmpeg.execute(source, &DiskPath::new("images", "preview.gif")?, |media, target| {
-    media.gif(480, 12.0).loops(0)
+    media.gif(480, 12.0)
+        .loops(0)
         .clip(4.0, Some(3.0))
         .save(target)
 }).await?;

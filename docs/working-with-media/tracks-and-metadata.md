@@ -27,7 +27,8 @@ $media->export()
 media.export()
     .map_video(0, 0, false)
     .map_language(0, "eng", false)
-    .video("copy").audio("copy")
+    .video("copy")
+    .audio("copy")
     .metadata("title", "English lesson")
     .stream_metadata("a:0", "language", "eng")
     .disposition("a:0", "default+comment")
@@ -61,8 +62,12 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .map("0:V:0").map("0:a").map("0:s").map("0:v:1")
-    .video("copy").audio("copy")
+    .map("0:V:0")
+    .map("0:a")
+    .map("0:s")
+    .map("0:v:1")
+    .video("copy")
+    .audio("copy")
     .output_options(["-c:s", "copy"])
     .save("subtitles-and-cover.mp4")?;
 ```
@@ -84,7 +89,8 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("copy").audio("copy")
+    .video("copy")
+    .audio("copy")
     .without_metadata(true)
     .save("without-tags.mkv")?;
 ```
@@ -127,8 +133,10 @@ ffmpeg.execute(&source, &destination, |podcast, target| {
         .ok_or_else(|| Error::invalid("The episode has no known duration"))?;
     podcast.export()
         .filter_complex(format!("color=c=black:s=1280x720:r=25:d={duration}[video]"))
-        .map("[video]").map("0:a:0")
-        .video("libx264").audio("aac")
+        .map("[video]")
+        .map("0:a:0")
+        .video("libx264")
+        .audio("aac")
         .save(target)
 }).await?;
 ```
@@ -227,7 +235,9 @@ $media->export()
 use laravel_ffmpeg::export::Track;
 
 media.export()
-    .map("0:a:0").map("0:v:0").map("0:v:0")
+    .map("0:a:0")
+    .map("0:v:0")
+    .map("0:v:0")
     .audio("copy")
     .video_stream(0, Track::default().codec("libx264").crf(20.0).preset("medium"))
     .video_stream(1, Track::default().codec("mpeg4").bitrate("800k"))
@@ -267,9 +277,13 @@ $media->export()
 use laravel_ffmpeg::export::Track;
 
 media.export()
-    .map("0:v:0").map("0:a:1").map("0:a:0")
-    .video("libx264").crf(22.0)
-    .audio("aac").audio_bitrate("128k")
+    .map("0:v:0")
+    .map("0:a:1")
+    .map("0:a:0")
+    .video("libx264")
+    .crf(22.0)
+    .audio("aac")
+    .audio_bitrate("128k")
     .video_option("x264-params", "keyint=48:scenecut=0")
     .color("bt709", "bt709", "bt709", "tv")
     .audio_stream(0, Track::default().sample_rate(48_000).channels(2))
@@ -298,7 +312,9 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("libx264").audio("aac").audio_bitrate("128k")
+    .video("libx264")
+    .audio("aac")
+    .audio_bitrate("128k")
     .audio_option("ac", 2)
     .save("stereo.mp4")?;
 ```
@@ -320,7 +336,9 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("libx264").audio("aac").audio_bitrate("128k")
+    .video("libx264")
+    .audio("aac")
+    .audio_bitrate("128k")
     .audio_stream(0, laravel_ffmpeg::export::Track::default().channels(2))
     .save("stereo-track.mp4")?;
 ```
@@ -352,11 +370,12 @@ $export = $media->export()
 ```
 
 ```rust [Laravel Rust]
-let export = media.export().global_options([
-    "-init_hw_device", "vaapi=base:/dev/dri/renderD128",
-    "-init_hw_device", "qsv=derived@base",
-    "-filter_hw_device", "derived",
-]);
+let export = media.export()
+    .global_options([
+        "-init_hw_device", "vaapi=base:/dev/dri/renderD128",
+        "-init_hw_device", "qsv=derived@base",
+        "-filter_hw_device", "derived",
+    ]);
 ```
 
 :::

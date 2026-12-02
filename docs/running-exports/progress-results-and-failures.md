@@ -22,11 +22,12 @@ $export = $media->export()
 ```
 
 ```rust [Laravel Rust]
-let export = media.export().on_progress(|progress| {
-    if progress.is_encoding() {
-        println!("Pass {}/{}: {:?}%", progress.pass, progress.total_passes, progress.percentage);
-    }
-});
+let export = media.export()
+    .on_progress(|progress| {
+        if progress.is_encoding() {
+            println!("Pass {}/{}: {:?}%", progress.pass, progress.total_passes, progress.percentage);
+        }
+    });
 ```
 
 :::
@@ -111,7 +112,11 @@ try {
 
 ```rust [Laravel Rust]
 let (outcome, processes) = ffmpeg.engine().record(|engine| {
-    engine.open("lesson.mov").export().video("libx264").audio("aac").save("lesson.mp4")
+    engine.open("lesson.mov")
+        .export()
+        .video("libx264")
+        .audio("aac")
+        .save("lesson.mp4")
 });
 for process in processes {
     println!("Exit {:?} after {:?}", process.exit_code, process.elapsed);
@@ -236,8 +241,11 @@ $result = $media->export()
 use std::time::Duration;
 
 let result = media.export()
-    .timeout(Duration::from_secs(900)).idle_timeout(Duration::from_secs(30))
-    .video("libx264").video_bitrate("2500k").two_pass()
+    .timeout(Duration::from_secs(900))
+    .idle_timeout(Duration::from_secs(30))
+    .video("libx264")
+    .video_bitrate("2500k")
+    .two_pass()
     .save("lesson.mp4")?;
 ```
 

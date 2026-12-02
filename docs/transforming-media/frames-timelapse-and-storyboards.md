@@ -21,7 +21,9 @@ use laravel_ffmpeg::laravel::DiskPath;
 
 let poster = DiskPath::new("local", "posters/lesson.jpg")?;
 ffmpeg.execute(source, &poster, |media, target| {
-    media.frame(12.5).width(640).save(target)
+    media.frame(12.5)
+        .width(640)
+        .save(target)
 }).await?;
 ```
 
@@ -128,7 +130,9 @@ let work = Workspace::new(ffmpeg.engine())?;
 let movie = work.path().join("timelapse.mp4");
 let target = movie.clone();
 let files = laravel::task::spawn_blocking(move || {
-    sequence.export().video("libx264").save(target)
+    sequence.export()
+        .video("libx264")
+        .save(target)
 }).await??;
 ffmpeg.publish(&movie, &files, &DiskPath::new("images", "timelapse.mp4")?).await?;
 ```
@@ -158,7 +162,9 @@ use laravel_ffmpeg::laravel::DiskPath;
 let sheets = DiskPath::new("images", "sheets/lesson-%03d.jpg")?;
 let cues = DiskPath::new("images", "cues/lesson.vtt")?;
 let receipt = ffmpeg.storyboard(source, &sheets, &cues, 5.0, |board| {
-    board.grid(5, 3).spacing(2, 1).width(160)
+    board.grid(5, 3)
+        .spacing(2, 1)
+        .width(160)
 }).await?;
 ```
 
@@ -215,7 +221,9 @@ use laravel_ffmpeg::laravel::DiskPath;
 let image = DiskPath::new("images", "title.png")?;
 let video = DiskPath::new("videos", "title.mp4")?;
 ffmpeg.execute(&image, &video, |media, target| {
-    media.still(5.0, 25).width(1280).save(target)
+    media.still(5.0, 25)
+        .width(1280)
+        .save(target)
 }).await?;
 ```
 

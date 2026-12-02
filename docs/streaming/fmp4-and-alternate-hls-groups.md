@@ -54,7 +54,8 @@ use laravel_ffmpeg::streaming::{HlsPaths, HlsVariant, Rendition};
 
 let low = HlsVariant::new("360p", 800_000)
     .height(360)
-    .audio_group("sound").subtitle_group("captions");
+    .audio_group("sound")
+    .subtitle_group("captions");
 let high = HlsVariant::new("720p", 2_500_000)
     .height(720)
     .audio_group("sound")
@@ -74,9 +75,14 @@ let captions = Rendition::subtitles("captions", "English", "0:s:0")
     .default_selection(true);
 
 let master = "streams/lesson/master.m3u8";
-let result = media.hls(6.0).fmp4().two_pass()
-    .variant(low).variant(high)
-    .rendition(english).rendition(spanish).rendition(captions)
+let result = media.hls(6.0)
+    .fmp4()
+    .two_pass()
+    .variant(low)
+    .variant(high)
+    .rendition(english)
+    .rendition(spanish)
+    .rendition(captions)
     .save(master)?;
 let english_audio = result.artifacts.audio_rendition("sound", "English")?.playlist();
 let subtitles = result.artifacts.subtitle_rendition("captions", "English")?;
@@ -124,7 +130,8 @@ use laravel_ffmpeg::streaming::{HlsVariant, Rendition};
 
 let subtitles = media.engine.open("subtitles/lesson.en.srt");
 let video = HlsVariant::new("720p", 2_500_000)
-    .video_map("0:v:0").audio_map("0:a:0")
+    .video_map("0:v:0")
+    .audio_map("0:a:0")
     .subtitle_group("captions");
 
 let captions = Rendition::subtitles("captions", "English", "1:s:0")

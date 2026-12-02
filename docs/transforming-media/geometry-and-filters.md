@@ -21,7 +21,8 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("libx264").audio("copy")
+    .video("libx264")
+    .audio("copy")
     .crop(1280, 720, Some(40), Some(20))
     .rotate(90)
     .pad(800, 1280, None, None, "black")
@@ -132,7 +133,8 @@ $media->export()
 ```rust [Laravel Rust]
 media.export()
     .height(1920)
-    .video("libx264").audio("copy")
+    .video("libx264")
+    .audio("copy")
     .save("portrait-height.mp4")?;
 ```
 
@@ -154,7 +156,8 @@ $media->export()
 ```rust [Laravel Rust]
 media.export()
     .contain(1080, 1920, "black")
-    .video("libx264").audio("copy")
+    .video("libx264")
+    .audio("copy")
     .save("portrait-canvas.mp4")?;
 ```
 
@@ -184,11 +187,14 @@ $media->export()
 
 ```rust [Laravel Rust]
 media.export()
-    .video("libx264").audio("aac")
+    .video("libx264")
+    .audio("aac")
     .deinterlace("frame", "auto", true)
     .frame_rate("30000/1001")
-    .flip_horizontally().grayscale()
-    .volume(0.5).delay_audio(0.25)
+    .flip_horizontally()
+    .grayscale()
+    .volume(0.5)
+    .delay_audio(0.25)
     .fade_in(1.0, 0.0, true, true)
     .fade_out(1.0, 9.0, true, true)
     .save("treated.mp4")?;
@@ -220,7 +226,8 @@ $media->export()
 media.export()
     .video_filter("hqdn3d")
     .audio_filter("highpass=f=200")
-    .video("libx264").audio("aac")
+    .video("libx264")
+    .audio("aac")
     .save("filtered.mp4")?;
 ```
 
@@ -264,7 +271,8 @@ laravel::task::spawn_blocking(move || {
     media.export()
         .draw_text("100%: café [literal]", font.path(), 24, 12, 18, "white")
         .burn_subtitles(captions.path())
-        .video("libx264").audio("copy")
+        .video("libx264")
+        .audio("copy")
         .save("captioned.mp4")
 }).await??;
 ```
