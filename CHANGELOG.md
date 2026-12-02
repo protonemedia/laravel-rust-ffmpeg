@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.1.0-beta.3
+
 - Set JPEG quality on a single frame with `frame(at).quality(3)` before calling `get` or `save`.
 - Accept plain dimensions in `Output::resize`, as on frame builders. Existing optional dimensions are still accepted.
 - Add `scale_down(width, height)` for exports and transforms with a maximum display size.

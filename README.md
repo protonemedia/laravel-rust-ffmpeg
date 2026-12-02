@@ -37,7 +37,7 @@ Install Rust 1.99 or later and matching FFmpeg and FFprobe releases, version 9.0
 
 ```toml
 [dependencies]
-laravel-ffmpeg = "0.1.0-beta.2"
+laravel-ffmpeg = "0.1.0-beta.3"
 ```
 
 The default `laravel` feature uses the published `laravel-rust` crate, version 0.1.0 or later in the 0.1 series. It includes the service provider, storage disks, queues and playback routes. Use `default-features = false` for the synchronous media API alone.
