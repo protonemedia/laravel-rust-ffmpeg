@@ -27,7 +27,7 @@ ffmpeg.execute(source, &poster, |media, target| {
 
 :::
 
-For an in-memory JPEG, you may call `get` on the frame builder.
+For an in-memory JPEG, call `get` on the frame builder. The returned bytes can go directly in an HTTP image response. This operation creates no file on your application disk.
 
 ::: code-group
 
@@ -44,7 +44,7 @@ let bytes = laravel::task::spawn_blocking(move || staged.frame(12.5).get()).awai
 
 :::
 
-PHP rejects a frame time or GIF clip start at or beyond a known source duration with a `MediaException` in the `duration` category. Rust returns `Error::Invalid` for that range on a local or staged source. A queued Rust `ExportOperation::Frame` accepts a timestamp and an optional exact size. The native frame builder also supports width-only scaling and retrieving JPEG bytes.
+PHP rejects a frame time or GIF clip start at or beyond a known source duration with a `MediaException` in the `duration` category. Rust returns `Error::Invalid` for that range on a local or staged source. A timestamp in the last frame interval of a local or staged constant-frame-rate video returns that final frame. For example, on a one-second, 24 fps clip, you can capture the last frame at 0.99 seconds. A queued Rust `ExportOperation::Frame` accepts a timestamp and an optional exact size. The native frame builder also supports width-only scaling and retrieving JPEG bytes.
 
 ### Sampling a Sequence {#sampling-a-sequence}
 

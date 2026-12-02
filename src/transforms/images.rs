@@ -69,6 +69,11 @@ impl Frame<'_> {
             return Err(Error::invalid("Frame time must be finite and nonnegative"));
         }
         let mut filters = vec![SQUARE_PIXELS.to_owned()];
+        // Output seeking drops frames whose PTS precedes the requested time. Keep the
+        // final frame available through its display interval on finite local inputs.
+        if self.at > 0.0 && self.media.local_path().is_some() {
+            filters.push("tpad=stop_mode=clone:stop=1".to_owned());
+        }
         filters.extend_from_slice(self.filters.checked()?);
         if self.media.is_rtsp() && self.at != 0.0 {
             return Err(Error::invalid(

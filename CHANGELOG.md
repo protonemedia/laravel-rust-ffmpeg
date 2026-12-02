@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Capture the last displayed video frame when seeking within its final frame interval on local or staged clips.
+
 ## 0.1.0-beta.2
 
 - Redact credentials in diagnostics, recorded commands and probe output by default. Set `FFMPEG_REDACT_CREDENTIALS=false` to restore the previous behavior.

@@ -31,6 +31,20 @@ fn fixture(dir: &Path) -> Result<Media> {
 }
 
 #[test]
+fn captures_the_final_frame_until_the_end_of_its_display_interval() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let video = fixture(dir.path())?;
+    // The final frame of the 12 fps clip starts at 17/12 s and remains visible until 1.5 s.
+    let last = video.frame(17.0 / 12.0).get()?;
+    assert_eq!(video.frame(1.499).get()?, last);
+    assert!(matches!(
+        video.frame(1.5).get(),
+        Err(laravel_ffmpeg::Error::Invalid(_))
+    ));
+    Ok(())
+}
+
+#[test]
 fn frames_storyboard_gif_still_and_waveform() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path();
