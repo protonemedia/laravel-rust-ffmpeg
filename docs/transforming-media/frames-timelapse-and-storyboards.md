@@ -52,7 +52,7 @@ let download = laravel::http::Download::new("poster.jpg", bytes).content_type("i
 
 :::
 
-PHP rejects a frame time or GIF clip start at or beyond a known source duration with a `MediaException` in the `duration` category. Rust returns `Error::Invalid` for that range on a local or staged source. A timestamp in the last frame interval of a local or staged constant-frame-rate video returns that final frame. For example, on a one-second, 24 fps clip, you can capture the last frame at 0.99 seconds. A queued Rust `ExportOperation::Frame` accepts a timestamp and an optional exact size. The native frame builder also supports width-only scaling and retrieving JPEG bytes.
+PHP rejects a frame time or GIF clip start at or beyond a known source duration with a `MediaException` in the `duration` category. Rust returns `Error::Invalid` for that range on a local or staged source. In Rust, a timestamp in the last frame interval of a local or staged constant-frame-rate video returns that final frame. For example, on a one-second, 24 fps clip, you can capture the last frame at 0.99 seconds. On PHP revisions before the final-frame fix, request the last frame’s presentation timestamp to avoid seeking past it. A queued Rust `ExportOperation::Frame` accepts a timestamp and an optional exact size. The native frame builder also supports width-only scaling and retrieving JPEG bytes.
 
 ### Sampling a Sequence {#sampling-a-sequence}
 
