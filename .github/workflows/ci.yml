@@ -45,8 +45,27 @@ jobs:
               env:
                   RUSTDOCFLAGS: -D warnings
 
+    ffmpeg:
+        name: Prepare FFmpeg 9.0.2
+        runs-on: ubuntu-26.04
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Check for cached binaries
+              id: ffmpeg
+              uses: actions/cache@v6
+              with:
+                  path: &ffmpeg-bin ${{ runner.temp }}/ffmpeg-9.0.2/bin
+                  key: &ffmpeg-key ffmpeg-ubuntu-26.04-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-ffmpeg') }}
+                  lookup-only: true
+
+            - name: Build FFmpeg and FFprobe
+              if: steps.ffmpeg.outputs.cache-hit != 'true'
+              run: .github/scripts/install-ffmpeg "$RUNNER_TEMP/ffmpeg-9.0.2"
+
     test:
         name: Tests (${{ matrix.name }})
+        needs: ffmpeg
         runs-on: ubuntu-26.04
         env:
             # rust-toolchain.toml selects stable, so the toolchain comes from the matrix.
@@ -72,13 +91,13 @@ jobs:
               with:
                   toolchain: ${{ matrix.rust }}
 
-            - name: Cache FFmpeg
-              uses: actions/cache@v6
+            - name: Restore FFmpeg and FFprobe
+              uses: actions/cache/restore@v6
               with:
-                  path: ${{ runner.temp }}/ffmpeg-9.0.2
-                  key: ffmpeg-ubuntu-26.04-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-ffmpeg') }}
+                  path: *ffmpeg-bin
+                  key: *ffmpeg-key
 
-            - name: Install FFmpeg 9.0.2
+            - name: Set up FFmpeg 9.0.2
               run: |
                   .github/scripts/install-ffmpeg "$RUNNER_TEMP/ffmpeg-9.0.2"
                   echo "$RUNNER_TEMP/ffmpeg-9.0.2/bin" >> "$GITHUB_PATH"
