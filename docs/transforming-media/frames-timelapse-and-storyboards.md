@@ -4,7 +4,7 @@ You may save a single video frame as an image, sample a sequence, or combine thu
 
 ## Extracting Frames {#extracting-frames}
 
-This example saves a poster from 12.5 seconds into a video. In Rust, `ffmpeg` is an injected `MediaService` and `source` is a reference to the video's `DiskPath`.
+This example saves a poster from 12.5 seconds into a video on the built-in `local` disk. With the default disk configuration, you will find the image at `storage/app/private/posters/lesson.jpg`. In Rust, `ffmpeg` is an injected `MediaService` and `source` is a reference to the video's `DiskPath`.
 
 ::: code-group
 
@@ -12,14 +12,14 @@ This example saves a poster from 12.5 seconds into a video. In Rust, `ffmpeg` is
 // $media is an opened video on a Laravel disk.
 $media->frame(at: 12.5)
     ->resize(width: 640)
-    ->toDisk('images')
-    ->save('poster.jpg');
+    ->toDisk('local')
+    ->save('posters/lesson.jpg');
 ```
 
 ```rust [Laravel Rust]
 use laravel_ffmpeg::laravel::DiskPath;
 
-let poster = DiskPath::new("images", "poster.jpg")?;
+let poster = DiskPath::new("local", "posters/lesson.jpg")?;
 ffmpeg.execute(source, &poster, |media, target| {
     media.frame(12.5).width(640).save(target)
 }).await?;
@@ -27,19 +27,27 @@ ffmpeg.execute(source, &poster, |media, target| {
 
 :::
 
-For an in-memory JPEG, call `get` on the frame builder. The returned bytes can go directly in an HTTP image response. This operation creates no file on your application disk.
+For an in-memory JPEG, call `get` on the frame builder. A JPEG quality scale of 3 preserves more detail than 20. Rust accepts 1 through 31 and reports an error if you set JPEG quality on a PNG. The handler can return the bytes as a download without creating a file on your application disk.
 
 ::: code-group
 
 ```php [Laravel PHP]
 // $media is an opened video on a Laravel disk.
 $bytes = $media->frame(at: 12.5)
+    ->outputOptions(['-q:v', '3'])
     ->get();
+
+return response($bytes, 200, [
+    'Content-Type' => 'image/jpeg',
+    'Content-Disposition' => 'attachment; filename="poster.jpg"',
+]);
 ```
 
 ```rust [Laravel Rust]
 let staged = ffmpeg.open(source).await?;
-let bytes = laravel::task::spawn_blocking(move || staged.frame(12.5).get()).await??;
+let bytes = laravel::task::spawn_blocking(move || staged.frame(12.5).quality(3).get()).await??;
+let download = laravel::http::Download::new("poster.jpg", bytes).content_type("image/jpeg");
+// Return Ok(download) from a handler returning laravel::Result<laravel::http::Download>.
 ```
 
 :::

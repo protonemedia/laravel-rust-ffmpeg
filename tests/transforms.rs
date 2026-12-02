@@ -31,6 +31,30 @@ fn fixture(dir: &Path) -> Result<Media> {
 }
 
 #[test]
+fn jpeg_quality_applies_to_downloads_and_saved_posters() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let video = fixture(dir.path())?;
+    let high = video.frame(0.0).quality(2).get()?;
+    let compact = video.frame(0.0).quality(28).get()?;
+    assert!(high.starts_with(&[0xff, 0xd8]));
+    assert!(high.len() > compact.len());
+    let path = dir.path().join("poster.jpg");
+    video.frame(0.0).quality(28).save(&path)?;
+    assert_eq!(fs::read(path)?, compact);
+    for invalid in [0, 32] {
+        assert!(video.frame(0.0).quality(invalid).inspect().is_err());
+    }
+    assert!(
+        video
+            .frame(0.0)
+            .quality(3)
+            .inspect_for("poster.png")
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn scale_down_preserves_smaller_sources_and_display_aspect_ratio() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let video = fixture(dir.path())?;
