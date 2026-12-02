@@ -178,7 +178,7 @@ abort_unless($upload->isValid(), 422);
 ```
 
 ```rust [Laravel Rust]
-use laravel::{http::UploadedFile, validation::Valid};
+use laravel::{container::Inject, http::UploadedFile, validation::Valid};
 use laravel_ffmpeg::laravel::MediaService;
 
 #[laravel::input]
@@ -187,8 +187,10 @@ struct UploadLesson {
     video: UploadedFile,
 }
 
-async fn validate_video(Valid(form): Valid<UploadLesson>) -> laravel::Result<()> {
-    let ffmpeg = laravel::resolve::<MediaService>().await?;
+async fn validate_video(
+    ffmpeg: Inject<MediaService>,
+    Valid(form): Valid<UploadLesson>,
+) -> laravel::Result<()> {
     let media = ffmpeg.engine().open_upload(&form.video)?;
     let valid = laravel::task::spawn_blocking(move || media.is_valid()).await?;
     laravel::abort_unless(valid, 422)
