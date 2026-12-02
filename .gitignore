@@ -3,3 +3,4 @@ node_modules/
 /docs/dist/
 /docs/.vitepress/dist/
 /docs/.vitepress/cache/
+/parity/__pycache__/

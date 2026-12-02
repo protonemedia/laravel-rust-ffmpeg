@@ -65,3 +65,7 @@ pnpm install --frozen-lockfile && pnpm docs:build
 - **Send coherent history** - Make sure each individual commit in your pull request is meaningful. Please [squash](https://www.git-scm.com/book/en/v2/Git-Tools-Rewriting-History#Changing-Multiple-Commit-Messages) any intermediate commits you made while developing before submitting.
 
 **Happy coding**!
+
+## Comparing media and playback across packages
+
+Run the [shared media and signed playback fixtures](parity/README.md) when changing frame capture, aspect-ratio handling or byte-range responses. The stable CI job runs both Laravel applications against the same inputs.

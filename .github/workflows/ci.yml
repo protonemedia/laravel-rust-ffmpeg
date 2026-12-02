@@ -98,6 +98,33 @@ jobs:
             - name: Test without default features
               run: cargo test --locked --no-default-features
 
+            - name: Read PHP fixture revision
+              if: matrix.name == 'stable'
+              id: php
+              run: echo "revision=$(cat parity/php/revision)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/checkout@v7
+              if: matrix.name == 'stable'
+              with:
+                  repository: protonemedia/laravel-ffmpeg
+                  ref: ${{ steps.php.outputs.revision }}
+                  path: php-reference
+                  persist-credentials: false
+
+            - uses: shivammathur/setup-php@v2
+              if: matrix.name == 'stable'
+              with:
+                  php-version: '8.5'
+                  extensions: dom, gd, mbstring
+                  coverage: none
+
+            - name: Replay media and signed playback in PHP and Rust
+              if: matrix.name == 'stable'
+              run: |
+                  composer install --working-dir=php-reference --no-interaction --prefer-dist
+                  python3 -m unittest discover -s parity
+                  python3 parity/run.py php-reference
+
     package:
         name: Package
         runs-on: ubuntu-latest
