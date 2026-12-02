@@ -205,3 +205,5 @@ Each GET, HEAD and byte-range request checks the signature and the viewer's curr
 
 > [!WARNING]
 > Store the inventory server-side and keep every published generation private and immutable. Publish replacements under fresh paths, then swap the model's inventory. Signed links and AES-128 encryption control access without providing DRM.
+
+An unsatisfiable range returns HTTP 416 with an empty body and a `Content-Range` header such as `bytes */16` for a 16-byte segment. In application tests, PHP omits `Content-Length` on this response and Rust sends `Content-Length: 0`.

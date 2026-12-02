@@ -1,0 +1,24 @@
+--- a/src/http/handlers/conversions.rs
++++ b/src/http/handlers/conversions.rs
+@@ -79,8 +79,8 @@
+     video: Option<UploadedFile>,
+ }
+
+-pub async fn frame(Valid(form): Valid<CaptureFrame>) -> laravel::Result<Download> {
+-    let ffmpeg = laravel::resolve::<MediaService>().await?.engine().clone();
++pub async fn frame(ffmpeg: Inject<MediaService>, Valid(form): Valid<CaptureFrame>) -> laravel::Result<Download> {
++    let ffmpeg = ffmpeg.engine().clone();
+     let sample = laravel::config().app.public_path("media/color-bars.webm");
+     let jpeg = tokio::task::spawn_blocking(move || -> laravel::Result<Vec<u8>> {
+         let media = form.source.open(&ffmpeg, form.video, sample)?;
+@@ -93,8 +93,8 @@
+     Ok(Download::new("frame.jpg", jpeg).content_type("image/jpeg"))
+ }
+
+-pub async fn store(Valid(form): Valid<Conversion>) -> laravel::Result<File> {
+-    let ffmpeg = laravel::resolve::<MediaService>().await?.engine().clone();
++pub async fn store(ffmpeg: Inject<MediaService>, Valid(form): Valid<Conversion>) -> laravel::Result<File> {
++    let ffmpeg = ffmpeg.engine().clone();
+     let sample = laravel::config().app.public_path("media/color-bars.webm");
+
+     let output = tokio::task::spawn_blocking(move || -> laravel::Result<tempfile::TempPath> {

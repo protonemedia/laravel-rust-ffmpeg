@@ -400,7 +400,8 @@ impl<C> Output<C> {
     /// Scales to `w` by `h` pixels with square pixels. With one dimension, the other is computed
     /// to keep the display aspect ratio; with both, the picture is stretched. Dimensions must
     /// be positive and even.
-    pub fn resize(self, w: Option<u32>, h: Option<u32>) -> Self {
+    pub fn resize(self, w: impl Into<Option<u32>>, h: impl Into<Option<u32>>) -> Self {
+        let (w, h) = (w.into(), h.into());
         if w.is_none() && h.is_none() || !even(w.unwrap_or(2), h.unwrap_or(2)) {
             return self.change(|s| s.error("Resize needs positive even dimensions"));
         }
@@ -408,6 +409,16 @@ impl<C> Output<C> {
             "scale=w={}:h={}:reset_sar=1",
             w.map_or(-2, i64::from),
             h.map_or(-2, i64::from)
+        ))
+    }
+    /// Scales down to fit within the given positive even bounds. Preserves the display
+    /// aspect ratio with square pixels, without padding or enlarging smaller pictures.
+    pub fn scale_down(self, width: u32, height: u32) -> Self {
+        if !even(width, height) {
+            return self.change(|s| s.error("Scale-down bounds must be positive even dimensions"));
+        }
+        self.video_filter(format!(
+            "scale=w='min(iw*sar,{width})':h='min(ih,{height})':force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1"
         ))
     }
     /// Fits the whole picture inside `w` by `h` pixels and fills the remaining space with

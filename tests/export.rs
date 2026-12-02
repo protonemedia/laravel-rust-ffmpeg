@@ -31,6 +31,31 @@ fn fixture(dir: &Path) -> Result<Media> {
 }
 
 #[test]
+fn resize_accepts_the_same_dimensions_as_frame_extraction() -> Result<()> {
+    let source = Ffmpeg::default().open("clip.mov");
+    let explicit = source.export().resize(640, 360).inspect()?;
+    assert_eq!(
+        explicit,
+        source.export().resize(Some(640), Some(360)).inspect()?
+    );
+    assert_eq!(
+        source.export().resize(640, None).inspect()?,
+        source.export().width(640).inspect()?
+    );
+    assert_eq!(
+        source.export().resize(None, 360).inspect()?,
+        source.export().height(360).inspect()?
+    );
+    let frame = source.frame(1.0).resize(640, 360).inspect()?;
+    let scale = explicit
+        .iter()
+        .find(|arg| arg.starts_with("scale="))
+        .unwrap();
+    assert!(frame.passes[0].args.iter().any(|arg| arg.contains(scale)));
+    Ok(())
+}
+
+#[test]
 fn inspect_validates_scopes_and_preserves_input_order() -> Result<()> {
     let ff = Ffmpeg::default();
     let m = ff

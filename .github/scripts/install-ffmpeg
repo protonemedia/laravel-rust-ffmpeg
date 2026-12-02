@@ -12,12 +12,25 @@ if ((EUID != 0)); then
     elevate=(sudo)
 fi
 
-packages=(
-    build-essential ca-certificates curl pkg-config nasm
-    libx264-dev libx265-dev libsvtav1enc-dev libaom-dev libdav1d-dev libvpx-dev
-    libmp3lame-dev libvorbis-dev libopus-dev libfreetype-dev libharfbuzz-dev libass-dev
-    libxml2-dev zlib1g-dev libgnutls28-dev fonts-dejavu-core
-)
+has_ffmpeg() {
+    local tool info
+    for tool in ffmpeg ffprobe; do
+        [[ -x "$prefix/bin/$tool" ]] || return 1
+        info=$("$prefix/bin/$tool" -version) || return 1
+        [[ $info == "$tool version $version "* ]] || return 1
+    done
+}
+
+packages=(fonts-dejavu-core)
+if ! has_ffmpeg; then
+    packages+=(
+        build-essential ca-certificates curl pkg-config nasm
+        libx264-dev libx265-dev libsvtav1enc-dev libaom-dev libdav1d-dev libvpx-dev
+        libmp3lame-dev libvorbis-dev libopus-dev libfreetype-dev libharfbuzz-dev libass-dev
+        libxml2-dev zlib1g-dev libgnutls28-dev
+    )
+fi
+
 missing=()
 for package in "${packages[@]}"; do
     if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -qx 'install ok installed'; then
@@ -29,9 +42,8 @@ if ((${#missing[@]})); then
     "${elevate[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
 fi
 
-if [[ -x $prefix/bin/ffmpeg && -x $prefix/bin/ffprobe ]] &&
-    [[ $("$prefix/bin/ffmpeg" -version | head -n 1) == "ffmpeg version $version "* ]] &&
-    [[ $("$prefix/bin/ffprobe" -version | head -n 1) == "ffprobe version $version "* ]]; then
+# Installing the system libraries can make a restored binary runnable.
+if has_ffmpeg; then
     echo "FFmpeg/FFprobe $version ready at $prefix."
     exit 0
 fi
@@ -51,5 +63,5 @@ make -j"$(nproc)"
 make DESTDIR="$build_dir/install" install
 "${elevate[@]}" mkdir -p "$prefix"
 "${elevate[@]}" cp -a "$build_dir/install$prefix/." "$prefix/"
-"$prefix/bin/ffmpeg" -version | head -n 1
-"$prefix/bin/ffprobe" -version | head -n 1
+has_ffmpeg
+echo "Built FFmpeg/FFprobe $version at $prefix."

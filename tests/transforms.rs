@@ -31,6 +31,89 @@ fn fixture(dir: &Path) -> Result<Media> {
 }
 
 #[test]
+fn jpeg_quality_applies_to_downloads_and_saved_posters() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let video = fixture(dir.path())?;
+    let high = video.frame(0.0).quality(2).get()?;
+    let compact = video.frame(0.0).quality(28).get()?;
+    assert!(high.starts_with(&[0xff, 0xd8]));
+    assert!(high.len() > compact.len());
+    let path = dir.path().join("poster.jpg");
+    video.frame(0.0).quality(28).save(&path)?;
+    assert_eq!(fs::read(path)?, compact);
+    for invalid in [0, 32] {
+        assert!(video.frame(0.0).quality(invalid).inspect().is_err());
+    }
+    assert!(
+        video
+            .frame(0.0)
+            .quality(3)
+            .inspect_for("poster.png")
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn scale_down_preserves_smaller_sources_and_display_aspect_ratio() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let video = fixture(dir.path())?;
+    for (bounds, expected) in [((128, 128), (64, 48)), ((32, 30), (32, 24))] {
+        let path = dir.path().join(format!("{}.mp4", bounds.0));
+        video
+            .export()
+            .scale_down(bounds.0, bounds.1)
+            .video("libx264")
+            .save(&path)?;
+        let probe = video.engine.open(path).probe()?;
+        let stream = probe.video().unwrap();
+        assert_eq!(stream.width().zip(stream.height()), Some(expected));
+    }
+    let anamorphic = dir.path().join("wide.mkv");
+    video
+        .export()
+        .video_filter("setsar=2/1")
+        .video("ffv1")
+        .save(&anamorphic)?;
+    let wide = video.engine.open(anamorphic);
+    let output = dir.path().join("small.mp4");
+    wide.export()
+        .scale_down(96, 60)
+        .video("libx264")
+        .save(&output)?;
+    let probe = video.engine.open(output).probe()?;
+    let stream = probe.video().unwrap();
+    assert_eq!(stream.width().zip(stream.height()), Some((96, 36)));
+    assert_eq!(
+        stream.get("sample_aspect_ratio").and_then(|v| v.as_str()),
+        Some("1:1")
+    );
+
+    let poster = dir.path().join("poster.png");
+    video.frame(0.0).scale_down(48, 48).save(&poster)?;
+    let probe = video.engine.open(poster).probe()?;
+    let stream = probe.video().unwrap();
+    assert_eq!(stream.width().zip(stream.height()), Some((48, 36)));
+    assert!(video.frame(0.0).scale_down(0, 100).inspect().is_err());
+    assert!(video.export().scale_down(100, 99).inspect().is_err());
+    Ok(())
+}
+
+#[test]
+fn captures_the_final_frame_until_the_end_of_its_display_interval() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let video = fixture(dir.path())?;
+    // The final frame of the 12 fps clip starts at 17/12 s and remains visible until 1.5 s.
+    let last = video.frame(17.0 / 12.0).get()?;
+    assert_eq!(video.frame(1.499).get()?, last);
+    assert!(matches!(
+        video.frame(1.5).get(),
+        Err(laravel_ffmpeg::Error::Invalid(_))
+    ));
+    Ok(())
+}
+
+#[test]
 fn frames_storyboard_gif_still_and_waveform() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path();

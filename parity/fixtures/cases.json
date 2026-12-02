@@ -1,0 +1,25 @@
+{
+  "posters": [
+    {"id": "opening", "at": 0, "frame": "first"},
+    {"id": "midpoint", "at": 3, "frame": "middle"},
+    {"id": "last-interval", "at": 5.999, "frame": "last"},
+    {"id": "past-end", "at": 7, "error": "duration"}
+  ],
+  "exports": [
+    {"id": "portrait", "size": "48x64", "sar": "1/1", "audio": true, "width": 24, "height": 32},
+    {"id": "anamorphic", "size": "72x48", "sar": "2/1", "audio": true, "width": 96, "height": 32},
+    {"id": "silent", "size": "96x48", "sar": "1/1", "audio": false, "width": 64, "height": 32}
+  ],
+  "requests": [
+    {"id": "full", "method": "GET", "status": 200, "slice": [0, 16]},
+    {"id": "head", "method": "HEAD", "status": 200, "slice": [0, 16]},
+    {"id": "closed-range", "method": "GET", "range": "bytes=3-7", "status": 206, "slice": [3, 8]},
+    {"id": "suffix-range", "method": "GET", "range": "bytes=-5", "status": 206, "slice": [11, 16]},
+    {"id": "open-range", "method": "GET", "range": "bytes=6-", "status": 206, "slice": [6, 16]},
+    {"id": "clamped-end", "method": "GET", "range": "bytes=13-99", "status": 206, "slice": [13, 16]},
+    {"id": "ranged-head", "method": "HEAD", "range": "bytes=3-7", "status": 206, "slice": [3, 8]},
+    {"id": "past-segment", "method": "GET", "range": "bytes=16-", "status": 416},
+    {"id": "reversed-range", "method": "GET", "range": "bytes=5-2", "status": 416},
+    {"id": "malformed-range", "method": "GET", "range": "bytes=bad", "status": 416}
+  ]
+}

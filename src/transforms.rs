@@ -54,7 +54,14 @@ macro_rules! geometry {
         /// sides must be positive and even, and at least one side is required.
         #[must_use]
         pub fn resize(mut self, width: impl Into<Option<u32>>, height: impl Into<Option<u32>>) -> Self {
-            self.$root$(.$field)*.geometry(|output| output.resize(width.into(), height.into()));
+            self.$root$(.$field)*.geometry(|output| output.resize(width, height));
+            self
+        }
+
+        /// Scales down to fit inside the positive even bounds without padding or enlarging.
+        #[must_use]
+        pub fn scale_down(mut self, width: u32, height: u32) -> Self {
+            self.$root$(.$field)*.geometry(|output| output.scale_down(width, height));
             self
         }
 

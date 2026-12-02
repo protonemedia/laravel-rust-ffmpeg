@@ -50,10 +50,19 @@ pub(super) fn image_dimensions(media: &Media, path: &Path, encoder: &str) -> Res
 pub struct Frame<'a> {
     media: &'a Media,
     at: f64,
+    quality: Option<u8>,
     filters: FilterList,
 }
 
 impl Frame<'_> {
+    /// Sets the JPEG quality scale from 1 to 31. Lower numbers retain more detail.
+    /// Applies to both in-memory JPEGs and files. PNG is lossless and has no quality scale.
+    #[must_use]
+    pub fn quality(mut self, quality: u8) -> Self {
+        self.quality = Some(quality);
+        self
+    }
+
     /// Appends an FFmpeg video filter. Geometry methods add to the same chain in call order.
     #[must_use]
     pub fn video_filter(mut self, expression: impl Into<String>) -> Self {
@@ -69,6 +78,11 @@ impl Frame<'_> {
             return Err(Error::invalid("Frame time must be finite and nonnegative"));
         }
         let mut filters = vec![SQUARE_PIXELS.to_owned()];
+        // Output seeking drops frames whose PTS precedes the requested time. Keep the
+        // final frame available through its display interval on finite local inputs.
+        if self.at > 0.0 && self.media.local_path().is_some() {
+            filters.push("tpad=stop_mode=clone:stop=1".to_owned());
+        }
         filters.extend_from_slice(self.filters.checked()?);
         if self.media.is_rtsp() && self.at != 0.0 {
             return Err(Error::invalid(
@@ -88,6 +102,17 @@ impl Frame<'_> {
             "-update",
             "1",
         ]));
+        if let Some(quality) = self.quality {
+            if encoder != "mjpeg" {
+                return Err(Error::invalid("Frame quality is only supported for JPEG"));
+            }
+            if !(1..=31).contains(&quality) {
+                return Err(Error::invalid(
+                    "JPEG frame quality must be between 1 and 31",
+                ));
+            }
+            args.extend(tokens(&["-q:v", &quality.to_string()]));
+        }
         args.extend(image_args(encoder));
         args.push(files.output(dest)?);
         Ok(TransformPass::new(ProgressPhase::Encoding, args))
@@ -676,6 +701,7 @@ impl Media {
         Frame {
             media: self,
             at,
+            quality: None,
             filters: FilterList::default(),
         }
     }
