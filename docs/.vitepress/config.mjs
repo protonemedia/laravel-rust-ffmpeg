@@ -9,7 +9,10 @@ import llmstxt from 'vitepress-plugin-llms'
 
 import { docsSections } from './sections.mjs'
 
-const sharedConfig = createInertiaUiDocsConfig({ productSlug: 'laravel-ffmpeg' })
+const sharedConfig = createInertiaUiDocsConfig({
+    productSlug: 'laravel-ffmpeg',
+    githubLink: 'https://github.com/protonemedia/laravel-rust-ffmpeg',
+})
 const DOCS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SITE_NAME = 'Laravel FFmpeg Documentation'
 const SITE_TITLE_SUFFIX = 'Laravel FFmpeg'
@@ -91,15 +94,14 @@ export default defineConfig({
 
         nav: [
             {
-                text: 'Products',
+                text: 'Other packages',
                 items: [
-                    { text: 'Inertia Table', link: 'https://inertiaui.com/inertia-table/docs/introduction' },
-                    { text: 'Inertia Forms', link: 'https://inertiaui.com/inertia-forms/docs/introduction' },
-                    { text: 'Inertia Modal', link: 'https://inertiaui.com/inertia-modal/docs/introduction' },
-                    { text: 'Inertia Notifications', link: 'https://inertiaui.com/inertia-notifications/docs/introduction' },
+                    { text: 'FFmpeg', link: 'https://github.com/protonemedia/laravel-rust-ffmpeg' },
+                    { text: 'Cross Model Search', link: 'https://github.com/protonemedia/laravel-rust-cross-model-search' },
+                    { text: 'XSS Protection', link: 'https://github.com/protonemedia/laravel-rust-xss-protection' },
                 ],
             },
-            { text: 'Inertia UI portal', link: 'https://inertiaui.com/login' },
+            { text: 'Inertia UI', link: 'https://inertiaui.com' },
         ],
 
         sidebar: docsSections.map(({ name, items }) => ({ text: name, items })),
