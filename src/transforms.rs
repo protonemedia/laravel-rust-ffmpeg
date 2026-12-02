@@ -58,6 +58,13 @@ macro_rules! geometry {
             self
         }
 
+        /// Scales down to fit inside the positive even bounds without padding or enlarging.
+        #[must_use]
+        pub fn scale_down(mut self, width: u32, height: u32) -> Self {
+            self.$root$(.$field)*.geometry(|output| output.scale_down(width, height));
+            self
+        }
+
         /// Scales the picture to fit inside a `width` by `height` canvas, keeping its aspect ratio,
         /// and pads the centered result with the `background` color. The size must be positive and
         /// even; the color is a name or an RGB or RGBA hex value with a `#` or `0x` prefix.

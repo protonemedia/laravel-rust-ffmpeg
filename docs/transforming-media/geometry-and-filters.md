@@ -101,6 +101,17 @@ media.export()
 
 :::
 
+In Rust, use `scale_down` when a preset specifies a maximum resolution. It fits the picture inside the bounds, rounds to even dimensions, and leaves smaller square-pixel sources at their original even size. For example, a 640 × 360 clip stays 640 × 360 under a 720p limit. A 1920 × 1080 clip becomes 1280 × 720.
+
+```rust
+media.export()
+    .scale_down(1280, 720)
+    .video("libx264")
+    .save("preview.mp4")?;
+```
+
+The same method is available on frame and other transform builders. Use `contain` for a padded canvas of an exact size.
+
 PHP reports an encoder dimension failure in the `dimensions` category. Rust returns `Error::Invalid` for invalid explicit dimensions and `Error::Process` with FFmpeg's diagnostics for an encoder failure.
 
 FFprobe reports the encoded dimensions. Sizing uses the autorotated display, so a portrait recording stays portrait when you set its height.

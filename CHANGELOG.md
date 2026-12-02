@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Add `scale_down(width, height)` for exports and transforms with a maximum display size.
+
 - Capture the last displayed video frame when seeking within its final frame interval on local or staged clips.
 
 ## 0.1.0-beta.2
