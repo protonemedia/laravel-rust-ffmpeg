@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Add `ExportJob::plan`, `CompositionJob::plan`, and `ParallelHlsJob::export`, with `CompositionPlan::inputs`, `CompositionPlan::outputs`, and `CompositionOutput::destination`, so tests may check a queued export's destination with Laravel's queue fake.
+
 ## 0.1.0-beta.3
 
 - Set JPEG quality on a single frame with `frame(at).quality(3)` before calling `get` or `save`.
