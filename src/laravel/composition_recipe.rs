@@ -101,6 +101,11 @@ impl CompositionOutput {
             filters: vec![],
         }
     }
+    /// Returns the location the output is published to.
+    #[must_use]
+    pub fn destination(&self) -> &DiskPath {
+        &self.destination
+    }
     /// Adds an FFmpeg stream map, such as `1:a:0` or a graph label like `[preview]`, after any
     /// maps in the recipe.
     #[must_use]
@@ -313,6 +318,16 @@ impl CompositionPlan {
     pub fn output(mut self, output: CompositionOutput) -> Self {
         self.0.outputs.push(output);
         self
+    }
+    /// Returns the inputs, in the order they're numbered.
+    #[must_use]
+    pub fn inputs(&self) -> &[DiskPath] {
+        &self.0.inputs
+    }
+    /// Returns the outputs, in the order they were added.
+    #[must_use]
+    pub fn outputs(&self) -> &[CompositionOutput] {
+        &self.0.outputs
     }
     /// Appends a filter graph. Repeated calls are joined with `;`. Queued graphs may only use
     /// self-contained filters; attach files with [`ResourceFilter`]s instead.
@@ -633,6 +648,12 @@ impl CompositionJob {
             pending = pending.on_connection(c);
         }
         pending
+    }
+
+    /// Returns the plan the job runs, such as to check its outputs in a queue fake assertion.
+    #[must_use]
+    pub fn plan(&self) -> &CompositionPlan {
+        &self.plan.0
     }
 }
 impl Job for CompositionJob {

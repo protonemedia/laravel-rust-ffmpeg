@@ -5,7 +5,8 @@ use laravel_ffmpeg::laravel::composition_recipe::{
     CompositionJob, CompositionOutput, CompositionPlan, Overlay, Resource, ResourceFilter,
 };
 use laravel_ffmpeg::laravel::{
-    DiskPath, DiskPublicationError, FfmpegServiceProvider, JobResult, LaravelConfig, MediaService,
+    DiskPath, DiskPublicationError, ExportJob, FfmpegServiceProvider, JobResult, LaravelConfig,
+    MediaService,
 };
 use laravel_ffmpeg::{
     Ffmpeg,
@@ -118,6 +119,41 @@ async fn queue_encodes_two_inputs_and_writes_two_independent_disk_destinations()
         Ok(())
     })
     .await
+}
+
+#[tokio::test]
+async fn queue_fakes_read_the_destinations_of_queued_plans() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    app(tmp.path())
+        .scope(async || -> Result<()> {
+            let queue = ::laravel::queue::fake();
+            Ffmpeg::from_disk("inputs", "lesson.mkv")?
+                .video("ffv1")
+                .to_disk("media", "lessons/encoded.mkv")?
+                .queue()
+                .await?;
+            CompositionPlan::new(location("inputs", "lesson.mkv"))
+                .output(
+                    CompositionOutput::new(
+                        location("audio", "lessons/audio.wav"),
+                        OutputRecipe::new(|o| o.audio("pcm_s16le"))?,
+                    )
+                    .map("0:a:0"),
+                )
+                .queue()
+                .await?;
+            queue.assert_pushed_where::<ExportJob>(|job| {
+                job.plan().input() == &location("inputs", "lesson.mkv")
+                    && job.plan().output() == &location("media", "lessons/encoded.mkv")
+            });
+            queue.assert_pushed_where::<CompositionJob>(|job| {
+                job.plan().inputs() == [location("inputs", "lesson.mkv")]
+                    && job.plan().outputs()[0].destination()
+                        == &location("audio", "lessons/audio.wav")
+            });
+            Ok(())
+        })
+        .await
 }
 
 #[tokio::test]

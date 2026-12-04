@@ -879,6 +879,15 @@ impl ParallelPlan {
     }
 }
 
+impl ParallelHlsJob {
+    /// Returns the export's locator, such as to check its master playlist in a queue fake
+    /// assertion.
+    #[must_use]
+    pub fn export(&self) -> &ParallelExport {
+        &self.plan.0.export
+    }
+}
+
 crate::laravel::register_job!(ParallelHlsJob);
 
 impl Job for ParallelHlsJob {
