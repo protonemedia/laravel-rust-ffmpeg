@@ -264,10 +264,12 @@ fn listing(saved: &[SavedExport]) -> String {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct SavedExport {
-    /// The plan of the export, or `None` for a custom render through
-    /// [`MediaService::execute`](crate::laravel::MediaService::execute).
+    /// The plan of the export, or `None` for a composition, a parallel HLS export or a custom
+    /// render through [`MediaService::execute`](crate::laravel::MediaService::execute).
     pub plan: Option<ExportPlan>,
-    /// The disk inputs the export read: its input, then the extra inputs of a transform.
+    /// The disk inputs the export read: its input, then the extra inputs of a transform or the
+    /// other files of a composition. A parallel HLS export records none, because its parts
+    /// read them.
     pub inputs: Vec<DiskPath>,
     /// The destination the application saved to, such as the encoded file or master playlist.
     pub output: DiskPath,

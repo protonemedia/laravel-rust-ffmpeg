@@ -560,9 +560,24 @@ impl MediaService {
             .iter()
             .map(|output| output.destination.clone())
             .collect::<Vec<_>>();
+        let fake = self.engine.fake.active();
+        let failure = fake.as_ref().and_then(|fake| {
+            destinations
+                .iter()
+                .find_map(|destination| fake.failure_for(&destination.path))
+        });
+        let mut inputs: Vec<DiskPath> = Vec::new();
+        for input in plan.locations() {
+            if !inputs.contains(input) {
+                inputs.push(input.clone());
+            }
+        }
         let (stop, guard) = tokio::sync::watch::channel(());
         let (workspace, transfers, total) = task::spawn_blocking(move || -> crate::Result<_> {
             for media in sources.values_mut() {
+                if let Some(failure) = &failure {
+                    media.engine = media.engine.clone().failing(failure.clone());
+                }
                 let original = media.engine.clone();
                 let stop = stop.clone();
                 media.engine = media.engine.clone().cancel_when(move || {
@@ -609,13 +624,22 @@ impl MediaService {
             published.push(dest);
         }
         drop(guard);
-        Ok(DiskExportResult {
+        let result = DiskExportResult {
             artifacts,
             output: published[0].clone(),
             files: published,
             bytes: total,
             playback: None,
-        })
+        };
+        if let Some(fake) = fake {
+            fake.record(crate::testing::SavedExport {
+                plan: None,
+                inputs,
+                output: result.output.clone(),
+                result: result.clone(),
+            });
+        }
+        Ok(result)
     }
     /// Validates the plan and dispatches it to the configured queue, like [`CompositionPlan::queue`].
     pub async fn queue_composition(&self, plan: CompositionPlan) -> Result<JobId> {

@@ -471,6 +471,7 @@ impl Recording {
         let carried = carried.filter(|_| phase == FailurePhase::Analysis);
         let labels = streams::graph(command.global("filter_complex"), &inputs);
         let mut stdout = Vec::new();
+        let mut stderr = String::new();
         let mut duration = 0_f64;
         for (number, output) in command.outputs.iter().enumerate() {
             let extension = extension(output);
@@ -481,6 +482,7 @@ impl Recording {
                 )));
             }
             duration = duration.max(longest(&streams));
+            stderr.push_str(&reports(&command, output, &streams));
             if let Err(error) = self.write(
                 output,
                 &extension,
@@ -497,6 +499,7 @@ impl Recording {
         }
         Ok(Answer {
             stdout,
+            stderr,
             duration: Some(duration),
             ..Answer::output(Vec::new())
         })
@@ -531,6 +534,23 @@ impl Recording {
         }
         if format == Some("hls") {
             return self.hls(output, streams);
+        }
+        if format == Some("dash") {
+            return self.dash(output, streams);
+        }
+        if let Some(width) = format.and_then(sample_bytes) {
+            // Silence of the length of the audio, which a sparse file holds in no space at all.
+            let bytes = streams.iter().find(|s| s.kind == "audio").map_or(0, |s| {
+                let frames = (s.duration * s.sample_rate.unwrap_or(48000) as f64).round();
+                frames as u64 * s.channels.unwrap_or(1) * width
+            });
+            if matches!(output.path.as_str(), "-" | "pipe:" | "pipe:1") {
+                stdout.resize(stdout.len() + bytes as usize, 0);
+                return Ok(());
+            }
+            fs::File::create(&output.path)?.set_len(bytes)?;
+            self.wrote(Path::new(&output.path));
+            return Ok(());
         }
         let image = match streams {
             [still] if still.kind == "video" => match still.codec.as_deref() {
@@ -623,7 +643,6 @@ impl Recording {
             .and_then(|v| v.parse::<u64>().ok())
             .unwrap_or(0);
         let duration = Some(longest(streams)).filter(|d| *d > 0.).unwrap_or(10.);
-        let count = (duration / seconds - 1e-9).ceil().max(1.) as u64;
         let mut text = format!(
             "#EXTM3U\n#EXT-X-VERSION:{}\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:{start}\n",
             if fragmented { 7 } else { 3 },
@@ -642,9 +661,8 @@ impl Recording {
             )?;
             text.push_str(&format!("#EXT-X-MAP:URI=\"{}\"\n", relative(dir, &init)));
         }
-        for n in 0..count {
-            let length = (duration - n as f64 * seconds).min(seconds);
-            let path = PathBuf::from(numbered(&pattern, start + n));
+        for (n, length) in (start..).zip(lengths(duration, seconds)) {
+            let path = PathBuf::from(numbered(&pattern, n));
             let document = segment(streams, Some(length), container);
             self.put(&path, &files::placeholder(&document, None))?;
             text.push_str(&format!("#EXTINF:{length:.6},\n{}\n", relative(dir, &path)));
@@ -673,11 +691,314 @@ impl Recording {
         Ok(())
     }
 
+    /// Writes a DASH manifest with an initialization file and segments per stream, and with
+    /// `-hls_playlist 1`, the HLS master playlist and a media playlist per stream, laid out the
+    /// way FFmpeg's DASH muxer lays them out.
+    fn dash(&self, output: &Endpoint, streams: &[Stream]) -> io::Result<()> {
+        let manifest = Path::new(&output.path);
+        let dir = manifest.parent().unwrap_or(Path::new("."));
+        let seconds = output
+            .value("seg_duration")
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| *v > 0.)
+            .unwrap_or(5.);
+        let init = output
+            .value("init_seg_name")
+            .unwrap_or("init-stream$RepresentationID$.m4s");
+        let media = output
+            .value("media_seg_name")
+            .unwrap_or("chunk-stream$RepresentationID$-$Number%05d$.m4s");
+        let hls = output.value("hls_playlist") == Some("1");
+        let video = streams.iter().any(|s| s.kind == "video");
+        let mut sets = String::new();
+        let mut renditions = String::new();
+        let mut variants = String::new();
+        let mut total = 0_f64;
+        for (set, members) in adaptation_sets(output.value("adaptation_sets"), streams)
+            .iter()
+            .enumerate()
+        {
+            sets.push_str(&format!(
+                "\t\t<AdaptationSet id=\"{set}\" contentType=\"{}\" startWithSAP=\"1\" segmentAlignment=\"true\">\n",
+                streams[members[0]].kind
+            ));
+            for &id in members {
+                let stream = &streams[id];
+                let duration = Some(stream.duration)
+                    .filter(|d| d.is_finite() && *d > 0.)
+                    .unwrap_or(10.);
+                total = total.max(duration);
+                let only = std::slice::from_ref(stream);
+                let first = template(init, id, 0);
+                self.put(
+                    &dir.join(&first),
+                    &files::placeholder(&segment(only, None, "mp4"), None),
+                )?;
+                let lengths = lengths(duration, seconds);
+                let mut playlist = format!(
+                    "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:1\n#EXT-X-MAP:URI=\"{first}\"\n",
+                    seconds.min(duration).ceil() as u64
+                );
+                for (n, length) in (1..).zip(&lengths) {
+                    let name = template(media, id, n);
+                    let document = segment(only, Some(*length), "m4s");
+                    self.put(&dir.join(&name), &files::placeholder(&document, None))?;
+                    playlist.push_str(&format!("#EXTINF:{length:.6},\n{name}\n"));
+                }
+                playlist.push_str("#EXT-X-ENDLIST\n");
+                let bits = bandwidth(stream);
+                let codecs = codec_string(stream.codec.as_deref())
+                    .map(|codec| format!(" codecs=\"{codec}\""))
+                    .unwrap_or_default();
+                let attributes = if stream.kind == "video" {
+                    format!(
+                        "width=\"{}\" height=\"{}\" sar=\"1:1\">\n",
+                        pixels(stream.width),
+                        pixels(stream.height)
+                    )
+                } else {
+                    format!(
+                        "audioSamplingRate=\"{}\">\n\t\t\t\t<AudioChannelConfiguration schemeIdUri=\"urn:mpeg:dash:23003:3:audio_channel_configuration:2011\" value=\"{}\" />\n",
+                        stream.sample_rate.unwrap_or(48000),
+                        stream.channels.unwrap_or(2)
+                    )
+                };
+                sets.push_str(&format!(
+                    "\t\t\t<Representation id=\"{id}\" mimeType=\"{}/mp4\"{codecs} bandwidth=\"{bits}\" {attributes}\t\t\t\t<SegmentTemplate timescale=\"1000\" initialization=\"{}\" media=\"{}\" startNumber=\"1\">\n\t\t\t\t\t<SegmentTimeline>\n{}\t\t\t\t\t</SegmentTimeline>\n\t\t\t\t</SegmentTemplate>\n\t\t\t</Representation>\n",
+                    stream.kind,
+                    init,
+                    media,
+                    timeline(&lengths),
+                ));
+                if !hls {
+                    continue;
+                }
+                let name = format!("media_{id}.m3u8");
+                self.put(&dir.join(&name), playlist.as_bytes())?;
+                let codecs = codec_string(stream.codec.as_deref())
+                    .map(|codec| format!(",CODECS=\"{codec}\""))
+                    .unwrap_or_default();
+                if video && stream.kind == "audio" {
+                    // With video, FFmpeg lists the audio as renditions of one group.
+                    renditions.push_str(&format!(
+                        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"group_A1\",NAME=\"audio_{id}\",DEFAULT={},CHANNELS=\"{}\",URI=\"{name}\"\n",
+                        if renditions.is_empty() { "YES" } else { "NO" },
+                        stream.channels.unwrap_or(2)
+                    ));
+                } else if stream.kind == "video" {
+                    let audio = streams
+                        .iter()
+                        .filter(|s| s.kind == "audio")
+                        .map(bandwidth)
+                        .max();
+                    variants.push_str(&format!(
+                        "#EXT-X-STREAM-INF:BANDWIDTH={},RESOLUTION={}x{}{codecs}{}\n{name}\n\n",
+                        bits + audio.unwrap_or(0),
+                        pixels(stream.width),
+                        pixels(stream.height),
+                        if audio.is_some() {
+                            ",AUDIO=\"group_A1\""
+                        } else {
+                            ""
+                        }
+                    ));
+                } else {
+                    variants.push_str(&format!(
+                        "#EXT-X-STREAM-INF:BANDWIDTH={bits}{codecs}\n{name}\n\n"
+                    ));
+                }
+            }
+            sets.push_str("\t\t</AdaptationSet>\n");
+        }
+        self.put(
+            manifest,
+            format!(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" profiles=\"urn:mpeg:dash:profile:isoff-live:2011\" type=\"static\" mediaPresentationDuration=\"PT{total:.1}S\" maxSegmentDuration=\"PT{seconds:.1}S\" minBufferTime=\"PT{seconds:.1}S\">\n\t<Period id=\"0\" start=\"PT0.0S\">\n{sets}\t</Period>\n</MPD>\n"
+            )
+            .as_bytes(),
+        )?;
+        if hls {
+            let master = output.value("hls_master_name").unwrap_or("master.m3u8");
+            self.put(
+                &dir.join(master),
+                format!("#EXTM3U\n#EXT-X-VERSION:7\n{renditions}{variants}").as_bytes(),
+            )?;
+        }
+        Ok(())
+    }
+
     fn put(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         fs::write(path, bytes)?;
         self.wrote(path);
         Ok(())
     }
+}
+
+/// What the analysis filters of an output write to stderr: the volumes `volumedetect` measures
+/// and the JSON report of `loudnorm` with `print_format=json`.
+fn reports(command: &Command, output: &Endpoint, streams: &[Stream]) -> String {
+    static FILTER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?:^|[,;\]])\s*(volumedetect|loudnorm)(?:=([^,;\[]*))?").unwrap()
+    });
+    let audio = streams.iter().find(|s| s.kind == "audio");
+    let graphs = output
+        .options
+        .iter()
+        .filter(|(key, _)| matches!(key.split(':').next(), Some("af" | "filter")))
+        .map(|(_, graph)| graph.as_str())
+        .chain(command.global("filter_complex"));
+    let mut text = String::new();
+    for captures in graphs.flat_map(|graph| FILTER.captures_iter(graph)) {
+        if &captures[1] == "volumedetect" {
+            let samples = audio.map_or(0., |s| {
+                (s.duration * s.sample_rate.unwrap_or(48000) as f64).round()
+                    * s.channels.unwrap_or(1) as f64
+            });
+            for line in [
+                format!("n_samples: {samples}"),
+                "mean_volume: -20.0 dB".into(),
+                "max_volume: -3.0 dB".into(),
+            ] {
+                text.push_str(&format!("[Parsed_volumedetect_0 @ 0x5f3a2c0] {line}\n"));
+            }
+            continue;
+        }
+        let options: Vec<(&str, &str)> = captures
+            .get(2)
+            .map_or("", |m| m.as_str())
+            .split(':')
+            .filter_map(|option| option.split_once('='))
+            .collect();
+        let option = |name: &str, default: f64| {
+            options
+                .iter()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value.parse::<f64>().ok())
+                .unwrap_or(default)
+        };
+        if !options.contains(&("print_format", "json")) {
+            continue;
+        }
+        let linear = !options.contains(&("linear", "false"));
+        let integrated = option("I", -24.);
+        let report = json!({
+            "input_i": "-20.00",
+            "input_tp": "-3.00",
+            "input_lra": "5.00",
+            "input_thresh": "-30.00",
+            "output_i": format!("{integrated:.2}"),
+            "output_tp": format!("{:.2}", option("TP", -2.)),
+            "output_lra": format!("{:.2}", option("LRA", 7.)),
+            "output_thresh": format!("{:.2}", integrated - 10.),
+            "normalization_type": if linear { "linear" } else { "dynamic" },
+            "target_offset": "0.00",
+        });
+        text.push_str(&format!(
+            "[Parsed_loudnorm_0 @ 0x5f3a2c0] \n{}\n",
+            serde_json::to_string_pretty(&report).unwrap_or_default()
+        ));
+    }
+    text
+}
+
+/// The bytes of one sample of a raw PCM format, such as two for `s16le`.
+fn sample_bytes(format: &str) -> Option<u64> {
+    match format {
+        "s16le" => Some(2),
+        "f64le" => Some(8),
+        _ => None,
+    }
+}
+
+/// The lengths of the segments of `duration` seconds cut every `seconds`, the last one shorter.
+fn lengths(duration: f64, seconds: f64) -> Vec<f64> {
+    let count = (duration / seconds - 1e-9).ceil().max(1.) as u64;
+    (0..count)
+        .map(|n| (duration - n as f64 * seconds).min(seconds))
+        .collect()
+}
+
+/// The output streams of each DASH adaptation set, from a value such as
+/// `id=0,streams=0,1 id=1,streams=a`, or one set per stream without one.
+fn adaptation_sets(value: Option<&str>, streams: &[Stream]) -> Vec<Vec<usize>> {
+    let Some(value) = value else {
+        return (0..streams.len()).map(|id| vec![id]).collect();
+    };
+    value
+        .split_whitespace()
+        .filter_map(|set| set.split_once("streams="))
+        .map(|(_, members)| {
+            members
+                .split(',')
+                .flat_map(|member| {
+                    (0..streams.len())
+                        .filter(move |id| streams[*id].is(member) || member.parse() == Ok(*id))
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|members| !members.is_empty())
+        .collect()
+}
+
+/// The name of file `n` of a DASH representation from a template such as
+/// `segment-$RepresentationID$-$Number%06d$.m4s`.
+fn template(template: &str, id: usize, n: u64) -> String {
+    let pattern = template
+        .replace("$RepresentationID$", &id.to_string())
+        .replace("$Number$", "%d")
+        .replace("$Number", "")
+        .replace('$', "");
+    numbered(&pattern, n)
+}
+
+/// The `S` elements of a DASH segment timeline in milliseconds, with repeats folded together.
+fn timeline(lengths: &[f64]) -> String {
+    let mut runs: Vec<(u64, u64)> = Vec::new();
+    for length in lengths {
+        let d = ((length * 1000.).round() as u64).max(1);
+        match runs.last_mut() {
+            Some((last, repeat)) if *last == d => *repeat += 1,
+            _ => runs.push((d, 0)),
+        }
+    }
+    runs.iter()
+        .enumerate()
+        .map(|(index, (d, r))| {
+            let start = if index == 0 { "t=\"0\" " } else { "" };
+            let repeat = if *r > 0 {
+                format!(" r=\"{r}\"")
+            } else {
+                String::new()
+            };
+            format!("\t\t\t\t\t\t<S {start}d=\"{d}\"{repeat} />\n")
+        })
+        .collect()
+}
+
+/// The bits per second of a stream, from its bitrate or a typical one for its kind.
+fn bandwidth(stream: &Stream) -> u64 {
+    stream.bitrate.unwrap_or(if stream.kind == "video" {
+        2_000_000
+    } else {
+        128_000
+    })
+}
+
+/// The RFC 6381 string of a codec, as manifests and playlists name it.
+fn codec_string(codec: Option<&str>) -> Option<&'static str> {
+    Some(match codec? {
+        "h264" => "avc1.640028",
+        "hevc" => "hvc1.1.6.L93.90",
+        "av1" => "av01.0.08M.08",
+        "vp9" => "vp09.00.40.08",
+        "aac" => "mp4a.40.2",
+        "mp3" => "mp4a.40.34",
+        "ac3" => "ac-3",
+        "eac3" => "ec-3",
+        "opus" => "opus",
+        "flac" => "fLaC",
+        _ => return None,
+    })
 }
 
 /// The extension that decides the default codecs of an output, or its format for a pipe.
