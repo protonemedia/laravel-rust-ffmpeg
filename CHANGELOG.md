@@ -5,6 +5,7 @@
 ## Unreleased
 
 - Add `ExportJob::plan`, `CompositionJob::plan`, and `ParallelHlsJob::export`, with `CompositionPlan::inputs`, `CompositionPlan::outputs`, and `CompositionOutput::destination`, so tests may check a queued export's destination with Laravel's queue fake.
+- Add `Ffmpeg::fake`, which answers FFmpeg and FFprobe in feature tests without the binaries and records the exports the application saves. Describe inputs with `FakeMedia`, fail inputs or destinations, and check exports with `assert_saved` and the other assertions. Its placeholders use the same format as Laravel PHP's `FFMpeg::fake`.
 
 ## 0.1.0-beta.3
 
