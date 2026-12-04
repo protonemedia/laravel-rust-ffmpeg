@@ -158,9 +158,11 @@ Files that carry their own description, the files your exports wrote, and real P
 
 ### Fake Outputs
 
-Exports publish their files to the same disks and paths as a real export, so the receipt's `files` and Laravel's storage assertions work as usual. Media files are placeholders that carry the metadata of the encoded streams, so opening an export again probes its clipped duration, new size, and codecs. Frames are real PNG or JPEG images at the output size. HLS playlists list one segment per segment duration.
+Exports publish their files to the same disks and paths as a real export, so the receipt's `files` and Laravel's storage assertions work as usual. Media files are placeholders that carry the metadata of the encoded streams, so opening an export again probes its clipped duration, new size, and codecs. Frames are real PNG or JPEG images at the output size. HLS playlists and DASH manifests list one segment per segment duration, laid out the way FFmpeg lays them out.
 
-Progress observers and export events receive 0, 50, and 100 percent of each encoding. The Rust fake doesn't answer DASH exports, waveform peaks, or loudness normalization yet, and it doesn't record compositions or parallel HLS exports.
+Waveform peaks read silence of the input's length, so their frame and bucket counts follow its duration and sample rate. The `loudnorm` filter reports an input at -20 LUFS and reaches the requested targets, and the `volumedetect` filter reports a mean volume of -20 dB and a maximum of -3 dB.
+
+Progress observers and export events receive 0, 50, and 100 percent of each encoding.
 
 ### Faking Capabilities
 
@@ -266,7 +268,7 @@ let ffmpeg = Ffmpeg::fake()
 
 ## Asserting Exports
 
-The fake records every export your application saves. A path pattern matches the destination and every published file of an export, such as an HLS segment:
+The fake records every export your application saves to a disk. A path pattern matches the destination and every published file of an export, such as an HLS segment:
 
 ::: code-group
 
@@ -314,7 +316,7 @@ assert!(export.result.files.iter().any(|file| file.path.ends_with(".ts")));
 
 :::
 
-A Rust `SavedExport` has the `plan` of the export, its disk `inputs`, the `output` the application saved to, and the `result` it received. The `plan` is `None` for renders that take no plan, such as `MediaService::execute` and `MediaService::storyboard`. PHP records also carry the compiled command, and their `variant` and `matches` methods compare an export with an encoding profile. See [Asserting Exports](https://github.com/protonemedia/laravel-ffmpeg#asserting-exports) in the PHP package's README.
+A Rust `SavedExport` has the `plan` of the export, its disk `inputs`, the `output` the application saved to, and the `result` it received. The `plan` is `None` for renders that take no plan, such as compositions, `MediaService::execute`, and `MediaService::storyboard`. A parallel HLS export is recorded once, as the versioned master playlist its finalizer publishes. Its parts aren't recorded, and its record lists no `inputs`. PHP records also carry the compiled command, and their `variant` and `matches` methods compare an export with an encoding profile. See [Asserting Exports](https://github.com/protonemedia/laravel-ffmpeg#asserting-exports) in the PHP package's README.
 
 > [!NOTE]
 > The fake proves your application's flow, not the media. Test codec and filter behavior against a real FFmpeg build of release 9.0 or later.
