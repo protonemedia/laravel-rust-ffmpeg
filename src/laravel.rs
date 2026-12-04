@@ -1012,6 +1012,9 @@ impl MediaService {
             .map_or_else(|| "input".into(), |ext| format!("input.{ext}"));
         source.copy_to_disk_as(&disk, &input.path, &key).await?;
         let path = root.join(key);
+        if let Some(fake) = self.engine.fake.active() {
+            fake.stage(&path, input);
+        }
         let engine = self.engine.clone();
         let input = input.clone();
         Ok(task::spawn_blocking(move || -> crate::Result<_> {
@@ -1197,6 +1200,10 @@ impl MediaService {
         }
         let destination = storage::disk(&output.disk)?;
         let staged = before_deadline(deadline, self.open(input)).await?;
+        let fake = self.engine.fake.active();
+        let failure = fake
+            .as_ref()
+            .and_then(|fake| fake.failure_for(&output.path));
         let (prefix, entry_key) = layout.split(&output.path);
         let entry_key = entry_key.to_owned();
         let (progress_tx, mut progress_rx) = tokio::sync::watch::channel(None);
@@ -1207,6 +1214,9 @@ impl MediaService {
             .map(|_| output.clone());
         let mut worker = task::spawn_blocking(move || -> crate::Result<_> {
             let mut media = staged.media;
+            if let Some(failure) = failure {
+                media.engine = media.engine.failing(failure);
+            }
             // Dropping the handler closes the receiver, even when progress events are disabled.
             media.engine = media.engine.cancel_when(move || cancellation.is_closed());
             if observe {
@@ -1256,6 +1266,21 @@ impl MediaService {
             )
             .await?;
         result.playback = playback;
+        if let Some(fake) = fake {
+            let plan = events.map(|(plan, _)| plan.clone());
+            let mut inputs = vec![input.clone()];
+            if let Some(ExportOperation::Transform { recipe }) =
+                plan.as_ref().map(|p| &p.0.operation)
+            {
+                inputs.extend(recipe.inputs().into_iter().cloned());
+            }
+            fake.record(crate::testing::SavedExport {
+                plan,
+                inputs,
+                output: output.clone(),
+                result: result.clone(),
+            });
+        }
         Ok((result, value))
     }
 

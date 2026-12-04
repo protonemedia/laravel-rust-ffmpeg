@@ -12,6 +12,8 @@ pub mod laravel;
 mod media;
 pub mod probe;
 pub mod streaming;
+#[cfg(feature = "laravel")]
+pub mod testing;
 pub mod transforms;
 mod workspace;
 

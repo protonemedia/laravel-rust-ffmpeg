@@ -237,8 +237,8 @@ impl Progress {
 }
 
 #[derive(Clone, Copy)]
-struct ProgressPass {
-    phase: ProgressPhase,
+pub(crate) struct ProgressPass {
+    pub(crate) phase: ProgressPhase,
     duration: Option<f64>,
     pass: usize,
     total_passes: usize,
@@ -309,6 +309,8 @@ pub struct Ffmpeg {
     listener: Option<Arc<ProcessListener>>,
     cancel: Option<Arc<Cancel>>,
     deadline: Option<Instant>,
+    #[cfg(feature = "laravel")]
+    pub(crate) fake: crate::testing::Hook,
 }
 
 impl fmt::Debug for Ffmpeg {
@@ -336,7 +338,20 @@ impl Ffmpeg {
             listener: None,
             cancel: None,
             deadline: None,
+            #[cfg(feature = "laravel")]
+            fake: Default::default(),
         }
+    }
+
+    /// Whether a test replaced this engine's binaries with a fake.
+    #[cfg(feature = "laravel")]
+    fn faked(&self) -> bool {
+        self.fake.active().is_some()
+    }
+
+    #[cfg(not(feature = "laravel"))]
+    fn faked(&self) -> bool {
+        false
     }
 
     /// Calls `callback` with the phase changes and FFmpeg progress of every operation on this
@@ -468,12 +483,14 @@ impl Ffmpeg {
     /// [`Error::Version`] unless both report the same release, 9.0 or later.
     pub fn versions(&self) -> Result<(String, String)> {
         let bins = (self.config.ffmpeg.clone(), self.config.ffprobe.clone());
+        // A fake's answers must not outlive the fake in the cache that the real binaries use.
+        let faked = self.faked();
         let cached = self
             .versions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .filter(|cache| cache.bins == bins)
+            .filter(|cache| !faked && cache.bins == bins)
             .map(|cache| cache.output.clone());
         let output = if let Some(output) = cached {
             output
@@ -483,10 +500,12 @@ impl Ffmpeg {
                 Ok(String::from_utf8_lossy(&output.stdout).into_owned())
             };
             let output = (version(&bins.0)?, version(&bins.1)?);
-            *self.versions.lock().unwrap_or_else(|e| e.into_inner()) = Some(VersionCache {
-                bins,
-                output: output.clone(),
-            });
+            if !faked {
+                *self.versions.lock().unwrap_or_else(|e| e.into_inner()) = Some(VersionCache {
+                    bins,
+                    output: output.clone(),
+                });
+            }
             output
         };
         if self.config.verify_version {
@@ -602,12 +621,7 @@ impl Ffmpeg {
                     .into();
             }
         }
-        self.execute(
-            &self.config.ffmpeg,
-            &argv,
-            self.progress.as_ref().map(|_| pass),
-            tick,
-        )
+        self.execute(&self.config.ffmpeg, &argv, Some(pass), tick)
     }
 
     /// Replaces every HTTP(S) and RTSP(S) URL in `text` with `[url]` when
@@ -634,6 +648,10 @@ impl Ffmpeg {
         mut tick: impl FnMut() -> Result<()>,
     ) -> Result<ProcessOutput> {
         self.check()?;
+        #[cfg(feature = "laravel")]
+        if let Some(fake) = self.fake.active() {
+            return self.answer_fake(&fake, binary, args, pass);
+        }
         let mut command = Command::new(binary);
         command
             .args(args)
@@ -660,7 +678,9 @@ impl Ffmpeg {
         let mut last_tick = None;
         let mut stdout = Vec::new();
         let mut diagnostics = VecDeque::new();
-        let mut parser = pass.map(ProgressParser::new);
+        let mut parser = pass
+            .filter(|_| self.progress.is_some())
+            .map(ProgressParser::new);
         let mut eof = false;
         let mut status = None;
         loop {
@@ -751,55 +771,107 @@ impl Ffmpeg {
                         }
                     }
                 }
-                let elapsed = start.elapsed();
-                if let Some(listener) = &self.listener {
-                    let mut command = vec![
-                        binary
-                            .file_name()
-                            .unwrap_or(binary.as_os_str())
-                            .to_string_lossy()
-                            .into_owned(),
-                    ];
-                    command.extend(self.redact_args(args));
-                    listener(&ProcessSummary {
-                        command,
-                        elapsed,
-                        exit_code: exit.code(),
-                        diagnostics: stderr.clone(),
-                    });
-                }
                 #[cfg(unix)]
-                {
-                    use std::os::unix::process::ExitStatusExt;
-                    if let Some(signal) = exit.signal() {
-                        return Err(Error::Interrupted {
-                            tool: binary
-                                .file_name()
-                                .unwrap_or(binary.as_os_str())
-                                .to_string_lossy()
-                                .into(),
-                            signal,
-                        });
-                    }
-                }
-                if !exit.success() {
-                    return Err(Error::Process {
-                        tool: binary
-                            .file_name()
-                            .unwrap_or(binary.as_os_str())
-                            .to_string_lossy()
-                            .into(),
-                        code: exit.code(),
-                        diagnostics: stderr,
-                    });
-                }
-                return Ok(ProcessOutput {
+                let signal = std::os::unix::process::ExitStatusExt::signal(&exit);
+                #[cfg(not(unix))]
+                let signal = None;
+                return self.conclude(
+                    binary,
+                    args,
+                    start.elapsed(),
+                    (exit.code(), signal),
                     stdout,
                     stderr,
-                    elapsed,
-                });
+                );
             }
         }
+    }
+
+    /// Reports an exited process to the listener and turns its exit status into the result.
+    fn conclude(
+        &self,
+        binary: &Path,
+        args: &[String],
+        elapsed: Duration,
+        (code, signal): (Option<i32>, Option<i32>),
+        stdout: Vec<u8>,
+        stderr: String,
+    ) -> Result<ProcessOutput> {
+        let tool = || {
+            binary
+                .file_name()
+                .unwrap_or(binary.as_os_str())
+                .to_string_lossy()
+                .into_owned()
+        };
+        if let Some(listener) = &self.listener {
+            let mut command = vec![tool()];
+            command.extend(self.redact_args(args));
+            listener(&ProcessSummary {
+                command,
+                elapsed,
+                exit_code: code,
+                diagnostics: stderr.clone(),
+            });
+        }
+        if let Some(signal) = signal {
+            return Err(Error::Interrupted {
+                tool: tool(),
+                signal,
+            });
+        }
+        if code != Some(0) {
+            return Err(Error::Process {
+                tool: tool(),
+                code,
+                diagnostics: stderr,
+            });
+        }
+        Ok(ProcessOutput {
+            stdout,
+            stderr,
+            elapsed,
+        })
+    }
+
+    /// Answers a command from the active fake instead of starting a process. An encoding
+    /// reports 0, 50 and 100 percent to the progress observer.
+    #[cfg(feature = "laravel")]
+    fn answer_fake(
+        &self,
+        fake: &crate::testing::Recording,
+        binary: &Path,
+        args: &[String],
+        pass: Option<ProgressPass>,
+    ) -> Result<ProcessOutput> {
+        use crate::testing::Exit;
+        let ffprobe = binary == self.config.ffprobe && binary != self.config.ffmpeg;
+        let answer = fake.answer(self, ffprobe, args, pass.map(|p| p.phase))?;
+        if answer.stdout.len() > self.config.max_output_bytes {
+            return Err(Error::OutputLimit(self.config.max_output_bytes));
+        }
+        if let (Some(pass), Some(observer), Some(duration)) =
+            (pass, &self.progress, answer.duration)
+        {
+            for fraction in [0., 0.5, 1.] {
+                let elapsed = duration * fraction;
+                observer(&Progress {
+                    time: Duration::from_secs_f64(elapsed),
+                    elapsed_seconds: Some(elapsed),
+                    percentage: Some(fraction * 100.),
+                    finished: fraction == 1.,
+                    ..pass.marker()
+                });
+                self.check()?;
+            }
+        }
+        let status = match answer.exit {
+            Exit::Code(code) => (Some(code), None),
+            Exit::Signal(signal) => (None, Some(signal)),
+            Exit::Timeout => return Err(Error::Timeout("process")),
+        };
+        let stderr = self.redact(&answer.stderr);
+        self.conclude(binary, args, Duration::ZERO, status, answer.stdout, stderr)
     }
 }
 
