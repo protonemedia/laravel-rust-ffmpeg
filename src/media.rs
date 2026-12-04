@@ -722,7 +722,7 @@ pub(crate) fn link_or_copy(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Only inspect the image header. Starting FFprobe for every frame makes long timelapses impractical.
-fn image_size(path: &Path, extension: &str) -> Result<(u32, u32)> {
+pub(crate) fn image_size(path: &Path, extension: &str) -> Result<(u32, u32)> {
     use std::io::BufReader;
     let mut file = BufReader::new(File::open(path)?);
     if extension == "png" {
