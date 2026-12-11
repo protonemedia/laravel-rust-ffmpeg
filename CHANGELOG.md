@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Require Laravel Rust 0.3. Applications on Laravel Rust 0.1 should stay on 0.1.0-beta.3.
+
 ## 0.1.0-beta.3
 
 - Set JPEG quality on a single frame with `frame(at).quality(3)` before calling `get` or `save`.

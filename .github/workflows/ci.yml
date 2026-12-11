@@ -78,10 +78,10 @@ jobs:
                       rust: stable
                     - name: Rust 1.99
                       rust: '1.99'
-                    - name: laravel-rust 0.1.0
+                    - name: laravel-rust 0.3.0
                       rust: stable
-                      dependencies: cargo update -p laravel-rust --precise 0.1.0
-                    - name: newest laravel-rust 0.1
+                      dependencies: cargo update -p laravel-rust --precise 0.3.0
+                    - name: newest laravel-rust 0.3
                       rust: stable
                       dependencies: cargo update -p laravel-rust
         steps:
