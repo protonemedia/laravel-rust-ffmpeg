@@ -5,7 +5,7 @@ Install matching releases of FFmpeg and FFprobe, version 9.0 or later. Include t
 | Requirement | Laravel PHP | Laravel Rust |
 | --- | --- | --- |
 | Language | PHP 8.4 or later in the 8.x series, with the DOM extension | Rust 1.99 or later |
-| Framework | Laravel 13.44.1 or later in the 13.x series | Version 0.1.0 or later in the 0.1 series of the [laravel-rust crate](https://crates.io/crates/laravel-rust) |
+| Framework | Laravel 13.44.1 or later in the 13.x series | Version 0.3.0 or later in the 0.3 series of the [laravel-rust crate](https://crates.io/crates/laravel-rust) |
 | Package manager | Composer | Cargo |
 
 Add Laravel FFmpeg to your application.

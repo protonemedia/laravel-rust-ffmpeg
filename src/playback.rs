@@ -349,7 +349,7 @@ pub fn url<P: PlaybackSource>(
     }
     let links = Links {
         params,
-        expires: Timestamp::try_from(expires.into().time())?,
+        expires: expires.into(),
     };
     let url = links.url::<P>(ENTRY)?;
     let config = ::laravel::config();
@@ -369,7 +369,7 @@ pub fn url<P: PlaybackSource>(
 
 struct Links {
     params: BTreeMap<String, String>,
-    expires: Timestamp,
+    expires: Moment,
 }
 
 impl Links {
@@ -413,7 +413,7 @@ impl Links {
         );
         Some(Self {
             params,
-            expires: expires?,
+            expires: expires?.into(),
         })
     }
 
