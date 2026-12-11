@@ -36,8 +36,8 @@ use crate::{
 /// Registers a job that implements [`Job`] by hand so workers can restore it.
 ///
 /// `#[job]` accepts only fixed tries, backoff and timeout, but these jobs read them from
-/// [`LaravelConfig`]. laravel-rust 0.1 has no public way to register such a job, so this uses
-/// the hidden registry that `#[job]` expands to. CI tests the newest 0.1 release to catch a
+/// [`LaravelConfig`]. laravel-rust 0.3 has no public way to register such a job, so this uses
+/// the hidden registry that `#[job]` expands to. CI tests the newest 0.3 release to catch a
 /// change to it.
 macro_rules! register_job {
     ($job:ty) => {

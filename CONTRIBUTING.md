@@ -58,7 +58,7 @@ pnpm install --frozen-lockfile && pnpm docs:build
 
 - **Document any change in behaviour** - Make sure the `README.md`, the pages in `docs/` and the `CHANGELOG.md` are kept up-to-date.
 
-- **Consider our release cycle** - We try to follow [SemVer v2.0.0](https://semver.org/). Randomly breaking public APIs is not an option. The crate supports every `laravel-rust` 0.1 release, and CI tests the lowest and newest of them.
+- **Consider our release cycle** - We try to follow [SemVer v2.0.0](https://semver.org/). Randomly breaking public APIs is not an option. The crate supports every `laravel-rust` 0.3 release, and CI tests the lowest and newest of them.
 
 - **One pull request per feature** - If you want to do more than one thing, send multiple pull requests.
 
