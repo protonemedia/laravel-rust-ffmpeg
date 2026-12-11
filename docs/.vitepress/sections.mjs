@@ -58,6 +58,7 @@ export const docsSections = [
         canonicalPath: '/deployment-and-development/configuration-and-security',
         items: [
             { text: 'Configuration and Security', link: '/deployment-and-development/configuration-and-security' },
+            { text: 'Testing Your Application', link: '/deployment-and-development/testing-your-application' },
             { text: 'Testing and Development', link: '/deployment-and-development/testing-and-development' },
         ],
     },

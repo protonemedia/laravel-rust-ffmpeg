@@ -1476,6 +1476,12 @@ impl ExportJob {
     pub async fn dispatch_sync(self) -> Result<()> {
         queue::dispatch_sync(self).await
     }
+
+    /// Returns the plan the job runs, such as to check its destination in a queue fake assertion.
+    #[must_use]
+    pub fn plan(&self) -> &ExportPlan {
+        &self.plan.0
+    }
 }
 
 impl Job for ExportJob {

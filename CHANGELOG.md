@@ -5,6 +5,7 @@
 ## Unreleased
 
 - Require Laravel Rust 0.3. Applications on Laravel Rust 0.1 should stay on 0.1.0-beta.3.
+- Add `ExportJob::plan`, `CompositionJob::plan`, and `ParallelHlsJob::export`, with `CompositionPlan::inputs`, `CompositionPlan::outputs`, and `CompositionOutput::destination`, so tests may check a queued export's destination with Laravel's queue fake.
 
 ## 0.1.0-beta.3
 
