@@ -42,7 +42,8 @@ use ::laravel::{Result, event, task};
 use serde::{Deserialize, Serialize};
 
 use crate::laravel::{
-    DiskPath, LaravelConfig, MediaService, Sealed, export_job_options, with_export_lock as locked,
+    DiskExportResult, DiskPath, LaravelConfig, MediaService, Sealed, export_job_options,
+    with_export_lock as locked,
 };
 use crate::playback::DiskInventory;
 use crate::streaming::{
@@ -1076,8 +1077,16 @@ impl GroupPlan {
             let (stop, _guard) = tokio::sync::watch::channel(());
             let encoding = self.encoding;
             let group = self.group;
+            let failure = service
+                .engine()
+                .fake
+                .active()
+                .and_then(|fake| fake.failure_for(&export.output.path));
             let mut worker = task::spawn_blocking(move || -> crate::Result<_> {
                 let mut media = staged[0].media.clone();
+                if let Some(failure) = failure {
+                    media.engine = media.engine.failing(failure);
+                }
                 media.engine = media.engine.clone().cancel_when(move || stop.is_closed());
                 let workspace = Workspace::new(&media.engine)?;
                 let root = workspace.path().canonicalize()?;
@@ -1205,11 +1214,13 @@ impl ParallelExport {
         let result = locked(
             &format!("{}:finalizer", self.id),
             Box::pin(async {
+                let mut composed = false;
                 let mut result = if let Some(result @ ParallelHlsResult::Completed { .. }) =
                     self.result().await?
                 {
                     result
                 } else {
+                    composed = true;
                     let (mut result, playlist, batch) = self.compose(service).await?;
                     if let ParallelHlsResult::Completed { files, .. } = &mut result {
                         for i in 0..self.groups {
@@ -1244,6 +1255,29 @@ impl ParallelExport {
                     if before != files.len() {
                         self.record(&result).await?;
                     }
+                }
+                if composed
+                    && let Some(fake) = service.engine().fake.active()
+                    && let ParallelHlsResult::Completed {
+                        master,
+                        files,
+                        playback,
+                    } = &result
+                {
+                    // The parts were encoded under a private prefix, so the fake records the
+                    // merged master the application asked for.
+                    fake.record(crate::testing::SavedExport {
+                        plan: None,
+                        inputs: Vec::new(),
+                        output: master.clone(),
+                        result: DiskExportResult {
+                            artifacts: playback.artifacts.clone(),
+                            output: master.clone(),
+                            files: files.clone(),
+                            bytes: playback.artifacts.files().iter().map(|f| f.bytes).sum(),
+                            playback: Some(playback.clone()),
+                        },
+                    });
                 }
                 Ok(result)
             }),

@@ -124,8 +124,8 @@ pub(super) struct Stream {
     pub(super) width: f64,
     pub(super) height: f64,
     pub(super) fps: f64,
-    sample_rate: Option<u64>,
-    channels: Option<u64>,
+    pub(super) sample_rate: Option<u64>,
+    pub(super) channels: Option<u64>,
     /// Seconds of media, which an endlessly looped input has infinitely many of.
     pub(super) duration: f64,
     pub(super) bitrate: Option<u64>,
@@ -283,7 +283,7 @@ impl Stream {
     }
 
     /// Whether a stream specifier type such as `v`, `V` or `a` selects this stream.
-    fn is(&self, kind: &str) -> bool {
+    pub(super) fn is(&self, kind: &str) -> bool {
         match kind {
             "V" => self.kind == "video" && !self.cover,
             "v" | "a" | "s" | "d" | "t" => self.letter() == kind,
