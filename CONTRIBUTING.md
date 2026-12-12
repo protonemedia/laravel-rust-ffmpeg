@@ -47,16 +47,15 @@ cargo clippy --locked --all-targets --no-default-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --all-features
 cargo test --locked --all-features
 cargo test --locked --no-default-features
-pnpm install --frozen-lockfile && pnpm docs:build
 ```
 
 - **Add tests!** - Your patch won't be accepted if it doesn't have tests.
 
 - **Document every public item** - The `missing_docs` lint requires a doc comment on every public item, and every public type implements `Debug`. Keep secrets, such as encryption keys, out of `Debug` output.
 
-- **Keep the guide's examples compiling** - The all-feature test suite compiles every `rust [Laravel Rust]` example in `docs/`. A line that starts with `# ` compiles with the example but is hidden on the docs site, so use it to define values the example needs instead of leaving the example uncompiled.
+- **Keep the guide's examples compiling** - The [documentation](https://protone.media/open-source-docs/laravel-ffmpeg) lives in [protonemedia/laravel-ffmpeg](https://github.com/protonemedia/laravel-ffmpeg), whose Docs workflow compiles every `rust [Laravel Rust]` example against this repository's main branch. When you change the public API, update the examples there too.
 
-- **Document any change in behaviour** - Make sure the `README.md`, the pages in `docs/` and the `CHANGELOG.md` are kept up-to-date.
+- **Document any change in behaviour** - Make sure the documentation and the `CHANGELOG.md` are kept up-to-date.
 
 - **Consider our release cycle** - We try to follow [SemVer v2.0.0](https://semver.org/). Randomly breaking public APIs is not an option. The crate supports every `laravel-rust` 0.3 release, and CI tests the lowest and newest of them.
 

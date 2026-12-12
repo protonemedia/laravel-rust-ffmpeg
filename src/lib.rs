@@ -1,6 +1,6 @@
 #![cfg_attr(feature = "laravel", doc = include_str!("../README.md"))]
 //! FFmpeg for Laravel Rust, with FFprobe for inspecting media.
-// Integration tests and build.rs share the [lints] table, so the documentation lint lives here.
+// Integration tests share the [lints] table, so the documentation lint lives here.
 #![warn(missing_docs)]
 pub mod artifacts;
 #[cfg(feature = "laravel")]
