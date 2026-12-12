@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.2.0-beta.2 - 2026-12-12
+
 - Add `Output::subtitle(codec)` to set the subtitle codec (`-c:s`), such as `mov_text` or `webvtt`.
 - Add `pixel_format(format)` on export settings and `Track` (`-pix_fmt`). An explicit format replaces the `yuv420p` default of `libx264`.
 - Add `Output::audio_channels(count)` to set the channel count of every audio track (`-ac`). A track's `channels` still overrides it.
