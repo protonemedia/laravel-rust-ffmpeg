@@ -234,6 +234,14 @@ impl DashExport {
                 self.clip.is_some(),
             )?
             .unwrap();
+            if ["g", "keyint_min", "sc_threshold"]
+                .iter()
+                .any(|name| track.params.contains_key(*name))
+            {
+                return Err(Error::invalid(
+                    "DASH sets the keyframes of each segment; remove the keyframe interval",
+                ));
+            }
             let codec = &track.params["c"];
             track.append_params(
                 &mut args,

@@ -459,6 +459,12 @@ impl Export {
             if let Some(e) = &s.invalid {
                 return Err(Error::invalid(e));
             }
+            if s.fast_start && !matches!(ext(path).as_str(), "mp4" | "m4v" | "m4a" | "mov" | "3gp")
+            {
+                return Err(Error::invalid(
+                    "Fast start requires an MP4, M4V, M4A, MOV or 3GP destination",
+                ));
+            }
             if composing && s.maps.is_empty() {
                 return Err(Error::invalid("Composition requires explicit stream maps"));
             }

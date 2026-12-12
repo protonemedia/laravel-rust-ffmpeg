@@ -10,6 +10,40 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use url::Url;
 
+/// Hardware decoding of an input, applied with [`Media::hardware_decoding`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HardwareDecoding {
+    kind: String,
+    device: Option<String>,
+    output_format: Option<String>,
+}
+impl HardwareDecoding {
+    /// Decodes with the hardware acceleration method `kind`, such as `cuda`, `vaapi` or `qsv`
+    /// (`-hwaccel`).
+    #[must_use]
+    pub fn new(kind: impl Into<String>) -> Self {
+        Self {
+            kind: kind.into(),
+            device: None,
+            output_format: None,
+        }
+    }
+    /// Selects the device to decode on, such as `0` or `/dev/dri/renderD128`
+    /// (`-hwaccel_device`).
+    #[must_use]
+    pub fn device(mut self, device: impl Into<String>) -> Self {
+        self.device = Some(device.into());
+        self
+    }
+    /// Keeps decoded frames in this format, such as `cuda`, so hardware filters and encoders
+    /// can use them without a copy to system memory (`-hwaccel_output_format`).
+    #[must_use]
+    pub fn output_format(mut self, format: impl Into<String>) -> Self {
+        self.output_format = Some(format.into());
+        self
+    }
+}
+
 #[derive(Clone, Hash)]
 enum Source {
     File(PathBuf),
@@ -429,6 +463,24 @@ impl Media {
         self.options.extend(options.into_iter().map(Into::into));
         crate::export::validate_input_options(&self.options, self.engine.config.restrict_options)?;
         Ok(self)
+    }
+
+    /// Decodes this input on a hardware device (`-hwaccel`, with `-hwaccel_device` and
+    /// `-hwaccel_output_format` when set). Replaces an earlier hardware decoding setting, and
+    /// is validated like [`Media::with_input_options`].
+    pub fn hardware_decoding(mut self, decoding: HardwareDecoding) -> Result<Self> {
+        crate::export::remove_options(
+            &mut self.options,
+            &["-hwaccel", "-hwaccel_device", "-hwaccel_output_format"],
+        );
+        let mut options = vec!["-hwaccel".to_owned(), decoding.kind];
+        if let Some(device) = decoding.device {
+            options.extend(["-hwaccel_device".into(), device]);
+        }
+        if let Some(format) = decoding.output_format {
+            options.extend(["-hwaccel_output_format".into(), format]);
+        }
+        self.with_input_options(options)
     }
 
     /// Returns the FFmpeg arguments that open this input, ending with `-i` and its path or URL.

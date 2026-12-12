@@ -117,6 +117,21 @@ pub(super) fn validate(tokens: &[String], scope: Scope, restricted: bool) -> Res
     Ok(())
 }
 
+/// Removes each option named in `flags` together with its value, so a helper called again
+/// replaces its earlier tokens instead of repeating them.
+pub(crate) fn remove(tokens: &mut Vec<String>, flags: &[&str]) {
+    let mut kept = Vec::with_capacity(tokens.len());
+    let mut iter = std::mem::take(tokens).into_iter();
+    while let Some(token) = iter.next() {
+        if flags.contains(&token.as_str()) {
+            iter.next();
+        } else {
+            kept.push(token);
+        }
+    }
+    *tokens = kept;
+}
+
 pub(super) fn digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
 }

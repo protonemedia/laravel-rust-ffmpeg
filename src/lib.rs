@@ -22,7 +22,7 @@ pub use engine::{
     Config, Error, Ffmpeg, ProcessOutput, ProcessSummary, Progress, ProgressPhase, Result,
 };
 pub use http::header::{HeaderMap, HeaderName, HeaderValue};
-pub use media::Media;
+pub use media::{HardwareDecoding, Media};
 pub use probe::{Capabilities, ProbeResult, Stream};
 pub use workspace::{ExportResult, Workspace};
 #[cfg(feature = "laravel")]

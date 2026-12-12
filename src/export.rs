@@ -13,9 +13,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::{Error, ExportResult, Media, Result, Workspace};
+pub(crate) use options::remove as remove_options;
 use resources::Resource;
 use settings::timestamp;
-pub use settings::{Seek, Track, Watermark, timecode};
+pub use settings::{HardwareDevice, Seek, Track, Watermark, timecode};
 pub(crate) use settings::{valid_color, validate_filter};
 
 pub(crate) fn validate_input_options(tokens: &[String], restricted: bool) -> Result<()> {
@@ -53,6 +54,8 @@ struct Settings {
     tags: Vec<(Option<String>, String, String)>,
     dispositions: Vec<(String, String)>,
     options: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fast_start: bool,
     #[serde(skip)]
     resources: Vec<Resource>,
     #[serde(skip)]
@@ -194,6 +197,15 @@ impl<C> Output<C> {
             s.audio.params.insert("c".into(), codec.into());
         })
     }
+    /// Sets the subtitle codec (`-c:s`), such as `mov_text`, `webvtt`, or `copy` to keep the
+    /// input stream. Map the subtitle streams to include them, as with `map("0:s?")`.
+    pub fn subtitle(self, codec: impl Into<String>) -> Self {
+        let codec = codec.into();
+        self.change(|s| {
+            options::remove(&mut s.options, &["-c:s"]);
+            s.options.extend(["-c:s".into(), codec]);
+        })
+    }
     /// Sets the target video bitrate (`-b:v`) in bits per second, or with a unit such as
     /// `2500k`. Cannot be combined with [`Output::crf`].
     pub fn video_bitrate(self, value: impl ToString) -> Self {
@@ -206,6 +218,34 @@ impl<C> Output<C> {
     pub fn audio_bitrate(self, value: impl ToString) -> Self {
         self.change(|s| {
             s.audio.params.insert("b".into(), value.to_string());
+        })
+    }
+    /// Sets the number of channels of every audio track (`-ac:a`), such as `2` for stereo.
+    /// A track's [`Track::channels`] overrides it.
+    pub fn audio_channels(self, count: u32) -> Self {
+        self.audio_option("ac", count)
+    }
+    /// Sets the pixel format of every video track (`-pix_fmt:v`), such as `yuv420p` or
+    /// `yuv420p10le`. An explicit format replaces the `yuv420p` default of `libx264`.
+    pub fn pixel_format(self, format: impl Into<String>) -> Self {
+        self.video_option("pix_fmt", format.into())
+    }
+    /// Places a keyframe every `frames` frames on every video track, without extra keyframes
+    /// at scene changes (`-g:v`, `-keyint_min:v` and `-sc_threshold:v 0`). Must be positive.
+    pub fn keyframe_interval(self, frames: u32) -> Self {
+        self.video_option("g", frames)
+            .video_option("keyint_min", frames)
+            .video_option("sc_threshold", 0)
+    }
+    /// Moves the MP4 index to the start of the file (`-movflags +faststart`), so playback can
+    /// begin before the whole file has downloaded. The destination must be an MP4, M4V, M4A,
+    /// MOV or 3GP file.
+    pub fn fast_start(self) -> Self {
+        self.change(|s| {
+            if !s.fast_start {
+                s.options.extend(["-movflags".into(), "+faststart".into()]);
+                s.fast_start = true;
+            }
         })
     }
     /// Sets the video constant rate factor (`-crf:v`), where lower values mean higher quality.
@@ -691,6 +731,35 @@ impl Export {
         S: Into<String>,
     {
         self.state.global.extend(tokens.into_iter().map(Into::into));
+        self
+    }
+    /// Declares a hardware device before the inputs (`-init_hw_device`), and with
+    /// [`HardwareDevice::for_filters`] also selects it for filters (`-filter_hw_device`).
+    /// Declare a parent device before the devices derived from it. Declaring a name again
+    /// replaces its earlier declaration.
+    pub fn hardware_device(mut self, device: HardwareDevice) -> Self {
+        let declaration = match device.declaration() {
+            Ok(declaration) => declaration,
+            Err(error) => {
+                self.settings.error(&error.to_string());
+                return self;
+            }
+        };
+        let global = &mut self.state.global;
+        let earlier = global.windows(2).position(|pair| {
+            pair[0] == "-init_hw_device"
+                && pair[1]
+                    .split_once('=')
+                    .is_some_and(|(_, rest)| rest.split(['@', ':']).next() == Some(&device.name))
+        });
+        match earlier {
+            Some(i) => global[i + 1] = declaration,
+            None => global.extend(["-init_hw_device".into(), declaration]),
+        }
+        if device.filters {
+            options::remove(global, &["-filter_hw_device"]);
+            global.extend(["-filter_hw_device".into(), device.name]);
+        }
         self
     }
     /// Declares a local output at `path`, configured by `config` on a fresh [`Output`]. Run
