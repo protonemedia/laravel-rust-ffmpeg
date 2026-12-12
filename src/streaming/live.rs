@@ -227,8 +227,11 @@ impl LiveHls {
                 push(&mut args, "-flags:v", "+cgop");
                 push(&mut args, "-f", "hls");
                 push(&mut args, "-hls_time", self.seconds);
-                push(&mut args, "-hls_list_size", self.window);
-                push(&mut args, "-hls_delete_threshold", self.window);
+                // The staged playlist keeps 30 seconds beyond the window, so a slow poll or
+                // publish callback does not lose segments before they are published.
+                let staged = self.window + (30. / self.seconds).ceil() as usize;
+                push(&mut args, "-hls_list_size", staged);
+                push(&mut args, "-hls_delete_threshold", staged);
                 push(&mut args, "-hls_flags", "delete_segments+temp_file");
                 push(&mut args, "-start_number", start_number);
                 push(
