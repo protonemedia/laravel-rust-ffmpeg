@@ -55,6 +55,21 @@ impl Track {
     pub fn channels(self, value: u32) -> Self {
         self.set("ac", value.to_string())
     }
+    /// Sets the pixel format of a video track, such as `yuv420p` or `yuv420p10le` (`-pix_fmt`).
+    /// An explicit format replaces the `yuv420p` default of `libx264`.
+    #[must_use]
+    pub fn pixel_format(self, format: impl Into<String>) -> Self {
+        self.set("pix_fmt", format.into())
+    }
+    /// Places a keyframe every `frames` frames on a video track, without extra keyframes at
+    /// scene changes (`-g`, `-keyint_min` and `-sc_threshold 0`). Must be positive. DASH sets
+    /// its own keyframes and rejects this setting.
+    #[must_use]
+    pub fn keyframe_interval(self, frames: u32) -> Self {
+        self.set("g", frames.to_string())
+            .set("keyint_min", frames.to_string())
+            .set("sc_threshold", "0".into())
+    }
     /// Sets an allowlisted encoder option for this track, such as `pix_fmt` or `sample_fmt`.
     /// A leading `-` is ignored, and the value is validated even when options are unrestricted.
     #[must_use]
@@ -149,6 +164,63 @@ impl Track {
         track.params.extend(other.params.clone());
         track.filters.extend(other.filters.clone());
         track
+    }
+}
+
+/// A hardware device declared with [`Export::hardware_device`](super::Export::hardware_device),
+/// passed to FFmpeg as `-init_hw_device`. Open a device with [`HardwareDevice::path`], or
+/// derive it from an earlier declaration with [`HardwareDevice::derived_from`], but not both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HardwareDevice {
+    pub(crate) kind: String,
+    pub(crate) name: String,
+    pub(crate) path: Option<String>,
+    pub(crate) from: Option<String>,
+    pub(crate) filters: bool,
+}
+impl HardwareDevice {
+    /// Declares a device of type `kind`, such as `vaapi`, `qsv` or `cuda`, named `name`.
+    #[must_use]
+    pub fn new(kind: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            kind: kind.into(),
+            name: name.into(),
+            path: None,
+            from: None,
+            filters: false,
+        }
+    }
+    /// Opens the device at `path`, such as `/dev/dri/renderD128` or a GPU index like `0`
+    /// (`TYPE=NAME:PATH`).
+    #[must_use]
+    pub fn path(mut self, path: impl Into<String>) -> Self {
+        self.path = Some(path.into());
+        self
+    }
+    /// Derives this device from the earlier declared device named `name` (`TYPE=NAME@FROM`).
+    #[must_use]
+    pub fn derived_from(mut self, name: impl Into<String>) -> Self {
+        self.from = Some(name.into());
+        self
+    }
+    /// Makes filters such as `hwupload` use this device (`-filter_hw_device NAME`).
+    #[must_use]
+    pub fn for_filters(mut self) -> Self {
+        self.filters = true;
+        self
+    }
+    pub(crate) fn declaration(&self) -> Result<String> {
+        let target = match (&self.path, &self.from) {
+            (Some(_), Some(_)) => {
+                return Err(Error::invalid(
+                    "A hardware device takes either a path or a parent device, not both",
+                ));
+            }
+            (Some(path), None) => format!(":{path}"),
+            (None, Some(from)) => format!("@{from}"),
+            (None, None) => String::new(),
+        };
+        Ok(format!("{}={}{target}", self.kind, self.name))
     }
 }
 

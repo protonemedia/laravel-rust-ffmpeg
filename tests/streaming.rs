@@ -264,6 +264,22 @@ fn variant_builders_preserve_encoder_settings_and_stream_maps() -> Result<()> {
 }
 
 #[test]
+fn dash_rejects_a_keyframe_interval() -> Result<()> {
+    let media = Ffmpeg::default().open("lesson.mkv");
+    let mut picture = DashRepresentation::video("picture", "pictures", "0:v:0", 170000);
+    assert!(
+        media
+            .dash(2.0)
+            .representation(picture.clone())
+            .inspect()
+            .is_ok()
+    );
+    picture.settings = laravel_ffmpeg::export::Track::default().keyframe_interval(48);
+    assert!(media.dash(2.0).representation(picture).inspect().is_err());
+    Ok(())
+}
+
+#[test]
 fn dash_and_hls_share_fragments() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let media = source(dir.path())?;

@@ -327,3 +327,174 @@ fn filter_resources_are_private_and_can_live_under_quoted_paths() -> Result<()> 
     );
     Ok(())
 }
+
+#[test]
+fn option_helpers_compile_to_validated_arguments() -> Result<()> {
+    use laravel_ffmpeg::export::HardwareDevice;
+    let m = Ffmpeg::default().open("clip.mov");
+    let has = |args: &[String], pair: [&str; 2]| args.windows(2).any(|p| p == pair);
+    let count = |args: &[String], flag: &str| args.iter().filter(|a| *a == flag).count();
+
+    let args = m
+        .export()
+        .video("libx264")
+        .pixel_format("yuv420p")
+        .pixel_format("yuv420p10le")
+        .keyframe_interval(24)
+        .keyframe_interval(48)
+        .audio("aac")
+        .audio_channels(6)
+        .audio_channels(2)
+        .subtitle("webvtt")
+        .subtitle("mov_text")
+        .map("0:v:0")
+        .map("0:a:0")
+        .map("0:s?")
+        .fast_start()
+        .fast_start()
+        .inspect()?;
+    for pair in [
+        ["-pix_fmt:v", "yuv420p10le"],
+        ["-g:v", "48"],
+        ["-keyint_min:v", "48"],
+        ["-sc_threshold:v", "0"],
+        ["-ac:a", "2"],
+        ["-c:s", "mov_text"],
+        ["-movflags", "+faststart"],
+    ] {
+        assert!(has(&args, pair), "{pair:?} in {args:?}");
+    }
+    for flag in ["-pix_fmt:v", "-g:v", "-ac:a", "-c:s", "-movflags"] {
+        assert_eq!(count(&args, flag), 1, "{flag} in {args:?}");
+    }
+    assert!(!args.iter().any(|a| a == "yuv420p"));
+
+    let tracks = m
+        .export()
+        .video("libx264")
+        .video_stream(
+            0,
+            Track::default()
+                .pixel_format("yuv422p")
+                .keyframe_interval(12),
+        )
+        .inspect()?;
+    for pair in [
+        ["-pix_fmt:v:0", "yuv422p"],
+        ["-g:v:0", "12"],
+        ["-keyint_min:v:0", "12"],
+        ["-sc_threshold:v:0", "0"],
+    ] {
+        assert!(has(&tracks, pair), "{pair:?} in {tracks:?}");
+    }
+
+    let devices = m
+        .export()
+        .hardware_device(HardwareDevice::new("vaapi", "base").path("/dev/dri/renderD129"))
+        .hardware_device(HardwareDevice::new("vaapi", "base").path("/dev/dri/renderD128"))
+        .hardware_device(
+            HardwareDevice::new("qsv", "derived")
+                .derived_from("base")
+                .for_filters(),
+        )
+        .inspect()?;
+    assert_eq!(
+        devices[..6],
+        [
+            "-init_hw_device",
+            "vaapi=base:/dev/dri/renderD128",
+            "-init_hw_device",
+            "qsv=derived@base",
+            "-filter_hw_device",
+            "derived",
+        ]
+    );
+
+    assert!(m.export().keyframe_interval(0).inspect().is_err());
+    assert!(
+        m.export()
+            .video_stream(0, Track::default().keyframe_interval(0))
+            .inspect()
+            .is_err()
+    );
+    assert!(m.export().subtitle("not a codec").inspect().is_err());
+    assert!(m.export().pixel_format("yuv420p;rm").inspect().is_err());
+    assert!(
+        m.export()
+            .fast_start()
+            .inspect_for(Some(Path::new("movie.mkv")))
+            .is_err()
+    );
+    for extension in ["mp4", "m4v", "m4a", "mov", "3gp"] {
+        let path = format!("movie.{extension}");
+        assert!(
+            m.export()
+                .fast_start()
+                .inspect_for(Some(Path::new(&path)))
+                .is_ok()
+        );
+    }
+    assert!(
+        m.export()
+            .hardware_device(
+                HardwareDevice::new("qsv", "derived")
+                    .path("/dev/dri/renderD128")
+                    .derived_from("base")
+            )
+            .inspect()
+            .is_err()
+    );
+    assert!(
+        m.export()
+            .hardware_device(HardwareDevice::new("qsv", "derived").derived_from("missing"))
+            .inspect()
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn option_helpers_shape_the_encoded_file() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let media = fixture(dir.path())?;
+    let target = dir.path().join("out.mp4");
+    media
+        .export()
+        .video("libx264")
+        .pixel_format("yuv444p")
+        .keyframe_interval(6)
+        .audio("aac")
+        .audio_channels(1)
+        .fast_start()
+        .save(&target)?;
+    let probe = media.engine.open(&target).probe()?;
+    let video = probe.video().unwrap();
+    assert_eq!(
+        video.get("pix_fmt").and_then(|v| v.as_str()),
+        Some("yuv444p")
+    );
+    assert_eq!(
+        probe
+            .audio()
+            .unwrap()
+            .get("channels")
+            .and_then(|v| v.as_u64()),
+        Some(1)
+    );
+    let packets = std::process::Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .args(["packet=flags", "-of", "csv=p=0"])
+        .arg(&target)
+        .output()?;
+    let keyframes = String::from_utf8_lossy(&packets.stdout)
+        .lines()
+        .enumerate()
+        .filter(|(_, flags)| flags.starts_with('K'))
+        .map(|(i, _)| i)
+        .collect::<Vec<_>>();
+    assert_eq!(keyframes, [0, 6, 12, 18]);
+    let bytes = std::fs::read(&target)?;
+    let find = |tag: &[u8]| bytes.windows(4).position(|w| w == tag).unwrap();
+    assert!(find(b"moov") < find(b"mdat"));
+    Ok(())
+}

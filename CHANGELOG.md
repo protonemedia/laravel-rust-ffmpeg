@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+- Add `Output::subtitle(codec)` to set the subtitle codec (`-c:s`), such as `mov_text` or `webvtt`.
+- Add `pixel_format(format)` on export settings and `Track` (`-pix_fmt`). An explicit format replaces the `yuv420p` default of `libx264`.
+- Add `Output::audio_channels(count)` to set the channel count of every audio track (`-ac`). A track's `channels` still overrides it.
+- Add `Output::fast_start()` to move the MP4 index to the start of the file (`-movflags +faststart`). Only MP4, M4V, M4A, MOV and 3GP destinations accept it.
+- Add `keyframe_interval(frames)` on export settings and `Track` for fixed GOPs (`-g`, `-keyint_min` and `-sc_threshold 0`). DASH exports reject these settings, since DASH sets each segment's keyframes.
+- Add `Media::hardware_decoding` with `HardwareDecoding::new("cuda").device("0").output_format("cuda")` to decode an input on a hardware device (`-hwaccel`).
+- Add `Export::hardware_device` with `HardwareDevice::new("vaapi", "base").path("/dev/dri/renderD128")` and `HardwareDevice::new("qsv", "derived").derived_from("base").for_filters()` to declare hardware devices (`-init_hw_device` and `-filter_hw_device`).
+
 ## 0.2.0-beta.1 - 2026-12-11
 
 - Require Laravel Rust 0.3. Applications on Laravel Rust 0.1 should stay on 0.1.0-beta.3.

@@ -344,3 +344,44 @@ fn standalone_probe_options_survive_valueless_input_switches() {
         assert!(ff.open_url(input).is_err());
     }
 }
+
+#[test]
+fn hardware_decoding_adds_validated_input_options() {
+    use laravel_ffmpeg::HardwareDecoding;
+    let ff = Ffmpeg::default();
+    let media = ff
+        .open("missing-file.mp4")
+        .hardware_decoding(HardwareDecoding::new("vaapi"))
+        .unwrap()
+        .hardware_decoding(
+            HardwareDecoding::new("cuda")
+                .device("0")
+                .output_format("cuda"),
+        )
+        .unwrap();
+    let args = media.inspect_input_args(0).unwrap();
+    assert_eq!(
+        &args[args.len() - 8..],
+        [
+            "-hwaccel",
+            "cuda",
+            "-hwaccel_device",
+            "0",
+            "-hwaccel_output_format",
+            "cuda",
+            "-i",
+            "[input:0]"
+        ]
+    );
+    assert_eq!(args.iter().filter(|a| *a == "-hwaccel").count(), 1);
+    assert!(
+        ff.open("x")
+            .hardware_decoding(HardwareDecoding::new("bogus"))
+            .is_err()
+    );
+    assert!(
+        ff.open("x")
+            .hardware_decoding(HardwareDecoding::new("cuda").device("0;rm"))
+            .is_err()
+    );
+}
