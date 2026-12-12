@@ -599,3 +599,20 @@ fn private_key_storage_has_its_own_namespace_and_rolls_back_bad_urls() -> Result
     );
     Ok(())
 }
+
+#[test]
+fn live_window_survives_a_slow_publish_callback() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let live = source(dir.path())?
+        .live_hls(0.4, 2)
+        .on_publish(|s| {
+            assert!(s.segments.len() <= 2);
+            std::thread::sleep(Duration::from_millis(1300));
+            Ok(())
+        })
+        .run(dir.path().join("live"))?;
+    assert_eq!(live.status, LiveStatus::Completed);
+    assert_eq!(live.segments.len(), 2);
+    assert!(live.published_segments > 2);
+    Ok(())
+}
