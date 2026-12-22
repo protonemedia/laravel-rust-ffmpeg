@@ -24,7 +24,7 @@
 //! ```
 use super::{
     DiskExportResult, DiskPath, DiskPublicationError, JobResult, MediaService, Sealed,
-    current_config, export_job_options, with_export_lock,
+    current_config, export_job_options, queued, with_export_lock,
 };
 use crate::export::{Export, Output, OutputRecipe, Watermark};
 use crate::{Error, Ffmpeg, Media, Workspace};
@@ -292,7 +292,7 @@ impl CompositionPlan {
 
     /// Validate the complete composition and dispatch it to the configured queue.
     pub async fn queue(self) -> Result<JobId> {
-        CompositionJob::new(self)?.dispatch().await
+        CompositionJob::new(self)?.dispatch().await.map(queued)
     }
 
     /// Starts a plan with `input` as input 0.
@@ -661,7 +661,8 @@ impl CompositionJob {
         Ok(Self { plan: Sealed(plan) })
     }
     /// Prepares a dispatch on the configured queue connection and queue. The pending dispatch
-    /// can override both.
+    /// can override both. Awaiting it returns `Some(JobId)`, because composition jobs aren't
+    /// unique.
     pub fn dispatch(self) -> PendingDispatch<Self> {
         let config = current_config();
         let mut pending = queue::dispatch(self);

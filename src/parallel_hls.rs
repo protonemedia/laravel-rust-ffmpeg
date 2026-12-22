@@ -42,7 +42,7 @@ use ::laravel::{Result, event, task};
 use serde::{Deserialize, Serialize};
 
 use crate::laravel::{
-    DiskExportResult, DiskPath, LaravelConfig, MediaService, Sealed, export_job_options,
+    DiskExportResult, DiskPath, LaravelConfig, MediaService, Sealed, export_job_options, queued,
     with_export_lock as locked,
 };
 use crate::playback::DiskInventory;
@@ -714,7 +714,7 @@ impl PendingParallelHls {
     /// Dispatches the [`PendingParallelHls::chain`] and returns the ticket with its first step.
     pub async fn dispatch(self) -> Result<DispatchedParallelHls> {
         let export = self.export().clone();
-        let first = self.chain().await?;
+        let first = queued(self.chain().await?);
         Ok(DispatchedParallelHls { export, first })
     }
 }

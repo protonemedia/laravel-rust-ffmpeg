@@ -1,6 +1,6 @@
 //! Build a single encode from named storage locations before opening either disk.
 
-use super::{DiskExportResult, DiskPath, ExportJob, ExportPlan, JobResult, MediaService};
+use super::{DiskExportResult, DiskPath, ExportJob, ExportPlan, JobResult, MediaService, queued};
 use crate::Ffmpeg;
 use crate::export::{Output, OutputRecipe};
 use ::laravel::queue::{JobId, PendingDispatch};
@@ -130,10 +130,11 @@ impl DiskExport<'_> {
 
     /// Dispatch using the application's configured FFmpeg queue settings.
     pub async fn queue(self) -> ::laravel::Result<JobId> {
-        self.dispatch().await
+        self.dispatch().await.map(queued)
     }
 
-    /// Customize the connection, queue, or delay before awaiting dispatch.
+    /// Customize the connection, queue, or delay before awaiting dispatch. Awaiting returns
+    /// `Some(JobId)`, because export jobs aren't unique.
     pub fn dispatch(self) -> PendingDispatch<ExportJob> {
         self.into_job().dispatch()
     }
