@@ -36,8 +36,8 @@ use crate::{
 /// Registers a job that implements [`Job`] by hand so workers can restore it.
 ///
 /// `#[job]` accepts only fixed tries, backoff and timeout, but these jobs read them from
-/// [`LaravelConfig`]. laravel-rust 0.3 has no public way to register such a job, so this uses
-/// the hidden registry that `#[job]` expands to. CI tests the newest 0.3 release to catch a
+/// [`LaravelConfig`]. laravel-rust 0.5 has no public way to register such a job, so this uses
+/// the hidden registry that `#[job]` expands to. CI tests the newest 0.5 release to catch a
 /// change to it.
 macro_rules! register_job {
     ($job:ty) => {
@@ -169,6 +169,12 @@ pub(crate) fn export_job_options() -> JobOptions {
         .tries(config.queue_tries)
         .backoff(config.queue_backoff.iter().copied())
         .timeout(export_job_timeout())
+}
+
+/// Laravel skips a dispatch only while a unique job holds its lock. None of these jobs is
+/// unique, so every dispatch, chain and batch reaches the queue.
+pub(crate) fn queued<T>(dispatched: Option<T>) -> T {
+    dispatched.expect("FFmpeg jobs are not unique, so Laravel queues every dispatch")
 }
 
 /// Only the encrypted string enters a job, batch, chain or failed-job payload. The current
@@ -621,7 +627,7 @@ impl ExportPlan {
 
     /// Dispatch this plan using the configured FFmpeg queue settings.
     pub async fn queue(self) -> Result<JobId> {
-        ExportJob::new(self).dispatch().await
+        ExportJob::new(self).dispatch().await.map(queued)
     }
 
     /// Creates a plain encode from `input` to `output`. See [`ExportPlan::for_operation`] for the checks.
@@ -1484,7 +1490,8 @@ impl ExportJob {
         Self { plan: Sealed(plan) }
     }
 
-    /// Use the provider's placement defaults, which the pending dispatch can override.
+    /// Use the provider's placement defaults, which the pending dispatch can override. Awaiting
+    /// it returns `Some(JobId)`, because export jobs aren't unique.
     pub fn dispatch(self) -> PendingDispatch<Self> {
         let config = current_config();
         let mut pending = queue::dispatch(self);

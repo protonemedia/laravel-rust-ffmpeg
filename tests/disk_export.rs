@@ -92,7 +92,7 @@ async fn validates_paths_and_recipes_without_resolving_disks_or_opening_the_inpu
         let id = pending.on_queue("custom").await?;
         let pushed = jobs.pushed::<ExportJob>();
         assert_eq!(pushed.len(), 1);
-        assert_eq!(pushed[0].id(), id);
+        assert_eq!(Some(pushed[0].id()), id);
         assert_eq!(pushed[0].queue(), "custom");
         Ok(())
     })

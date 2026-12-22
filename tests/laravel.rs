@@ -688,7 +688,11 @@ async fn queue_and_inspect_encrypted_exports() -> Result<laravel::queue::JobId> 
             size: Some([32, 24]),
         },
     )?;
-    ExportJob::new(frame).dispatch().on_queue("retry").await
+    Ok(ExportJob::new(frame)
+        .dispatch()
+        .on_queue("retry")
+        .await?
+        .unwrap())
 }
 
 #[tokio::test]
