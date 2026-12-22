@@ -15,7 +15,7 @@ Install Rust 1.99 or later and matching FFmpeg and FFprobe releases, version 9.0
 
 ```toml
 [dependencies]
-laravel-ffmpeg = "0.2.0-beta.2"
+laravel-ffmpeg = "0.3.0-beta.1"
 ```
 
 ## Contributing and Security

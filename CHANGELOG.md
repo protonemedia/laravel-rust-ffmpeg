@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.3.0-beta.1 - 2026-12-22
+
 - Require Laravel Rust 0.5. Applications on Laravel Rust 0.3 should stay on 0.2.0-beta.2.
 - Awaiting `dispatch` on an export or composition now returns Laravel's `Option<JobId>`. It's always `Some`, because these jobs aren't unique. The `queue` methods still return a `JobId`.
 
