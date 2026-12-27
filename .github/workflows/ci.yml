@@ -81,7 +81,7 @@ jobs:
                     - name: laravel-rust 0.5.0
                       rust: stable
                       dependencies: cargo update -p laravel-rust --precise 0.5.0
-                    - name: newest laravel-rust 0.5
+                    - name: newest laravel-rust 0.7
                       rust: stable
                       dependencies: cargo update -p laravel-rust
         steps:

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Support Laravel Rust 0.6 and 0.7. The crate still supports Laravel Rust 0.5.
+
 ## 0.3.0-beta.1 - 2026-12-22
 
 - Require Laravel Rust 0.5. Applications on Laravel Rust 0.3 should stay on 0.2.0-beta.2.
