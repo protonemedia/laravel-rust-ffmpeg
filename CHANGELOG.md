@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.3.0-beta.2 - 2026-12-27
+
 - Support Laravel Rust 0.6 and 0.7. The crate still supports Laravel Rust 0.5.
 
 ## 0.3.0-beta.1 - 2026-12-22
